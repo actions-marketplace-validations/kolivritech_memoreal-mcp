@@ -404,6 +404,10 @@ if [ -f "$SCRIPT_DIR/bin/memoreal-ns.mjs" ]; then
   cp "$SCRIPT_DIR/bin/memoreal-ns.mjs" "$BIN_DIR/memoreal-ns.mjs"
   chmod +x "$BIN_DIR/memoreal-ns.mjs" 2>/dev/null || true
 fi
+if [ -f "$SCRIPT_DIR/bin/memoreal-sync.mjs" ]; then
+  cp "$SCRIPT_DIR/bin/memoreal-sync.mjs" "$BIN_DIR/memoreal-sync.mjs"
+  chmod +x "$BIN_DIR/memoreal-sync.mjs" 2>/dev/null || true
+fi
 if [ -f "$SCRIPT_DIR/bin/memoreal-ns.cmd" ]; then
   cp "$SCRIPT_DIR/bin/memoreal-ns.cmd" "$BIN_DIR/memoreal-ns.cmd"
 fi
@@ -434,6 +438,10 @@ mkdir -p "$OPENCODE_DIR/bin"
 if [ -f "$SCRIPT_DIR/bin/memoreal-ns.mjs" ]; then
   cp "$SCRIPT_DIR/bin/memoreal-ns.mjs" "$OPENCODE_DIR/bin/memoreal-ns.mjs"
   chmod +x "$OPENCODE_DIR/bin/memoreal-ns.mjs" 2>/dev/null || true
+fi
+if [ -f "$SCRIPT_DIR/bin/memoreal-sync.mjs" ]; then
+  cp "$SCRIPT_DIR/bin/memoreal-sync.mjs" "$OPENCODE_DIR/bin/memoreal-sync.mjs"
+  chmod +x "$OPENCODE_DIR/bin/memoreal-sync.mjs" 2>/dev/null || true
 fi
 if [ -f "$SCRIPT_DIR/bin/memoreal-connect-helper.mjs" ]; then
   cp "$SCRIPT_DIR/bin/memoreal-connect-helper.mjs" "$OPENCODE_DIR/bin/memoreal-connect-helper.mjs"
