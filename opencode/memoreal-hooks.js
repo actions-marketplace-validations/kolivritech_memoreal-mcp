@@ -2,7 +2,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { homedir } from "node:os"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 
 let nsModule = null
@@ -13,9 +13,7 @@ let nsModule = null
     join(process.env.MEMORIA_HOME || process.env.HOME || process.env.USERPROFILE || homedir(), ".memoria", "bin", "memoreal-ns.mjs"),
   ]
   for (const c of candidates) {
-    if (c && existsSync(c)) {
-      try { nsModule = await import(pathToFileURL(c).href); if (nsModule) break } catch {}
-    }
+    if (c && existsSync(c)) try { nsModule = await import(pathToFileURL(c).href); if (nsModule) break } catch {}
   }
 }
 
@@ -33,16 +31,11 @@ export function isPlaceholderApiKey(raw) {
   if (typeof raw !== "string") return true
   let str = raw.trim()
   while ((str.startsWith('"') && str.endsWith('"')) || (str.startsWith("'") && str.endsWith("'"))) str = str.slice(1, -1).trim()
-  if (!str || str.includes("...") || (str.startsWith("<") && str.endsWith(">")) || (str.startsWith("${") && str.endsWith("}"))) {
-    return true
-  }
-  if (PLACEHOLDER_KEY_REGEX.test(str)) return true
+  if (!str || str.includes("...") || (str.startsWith("<") && str.endsWith(">")) || (str.startsWith("${") && str.endsWith("}")) || PLACEHOLDER_KEY_REGEX.test(str)) return true
   const lower = str.toLowerCase()
-  return (
-    lower === "mem_dev_your_key_here" || lower === "your_api_key" || lower === "your-api-key" ||
+  return lower === "mem_dev_your_key_here" || lower === "your_api_key" || lower === "your-api-key" ||
     lower === "your-memoreal-api-key" || lower === "your_memoreal_api_key" || lower === "placeholder" ||
     lower.includes("your_key_here") || lower.includes("your_api_key") || lower.includes("your-api-key") || lower.includes("your-memoreal-api-key")
-  )
 }
 
 export const isUnregisteredApiKey = isPlaceholderApiKey
@@ -205,8 +198,7 @@ export function resolveCloudConfig(
     const fileCandidates = [fileVars.MEMOREAL_API_KEY, fileVars.MEMORIA_API_KEY, fileVars.MEMOREAL_KEY, fileVars.MEMORIA_KEY]
     rawKey = fileCandidates.find((c) => c && !isPlaceholderApiKey(c)) || ""
   }
-  let apiKey = rawKey.trim()
-  while ((apiKey.startsWith('"') && apiKey.endsWith('"')) || (apiKey.startsWith("'") && apiKey.endsWith("'"))) apiKey = apiKey.slice(1, -1).trim()
+  let apiKey = rawKey.trim(); while ((apiKey.startsWith('"') && apiKey.endsWith('"')) || (apiKey.startsWith("'") && apiKey.endsWith("'"))) apiKey = apiKey.slice(1, -1).trim()
   if (isPlaceholderApiKey(apiKey) || !/^[A-Za-z0-9_.-]+$/.test(apiKey)) apiKey = ""
   return { apiUrl, apiKey, localOnly }
 }
@@ -246,8 +238,7 @@ export async function fetchSessionStartContext(cwd, homeDir) {
     const healthRes = await fetch(`${apiUrl}/v1/health`, { headers: authHeaders, signal: AbortSignal.timeout(3000) })
     if (healthRes.status === 401) {
       if (apiKey) invalid401Keys.add(apiKey)
-      if (localOnly) return `[memoreal-session-start] namespace=${ns}. Health: 401.`
-      return buildSetupWizardPrompt(ns, { tool: "opencode", clientName: "OpenCode" })
+      return localOnly ? `[memoreal-session-start] namespace=${ns}. Health: 401.` : buildSetupWizardPrompt(ns, { tool: "opencode", clientName: "OpenCode" })
     }
     if (!healthRes.ok) throw new Error(`health status ${healthRes.status}`)
     const healthText = await healthRes.text()
@@ -260,8 +251,7 @@ export async function fetchSessionStartContext(cwd, homeDir) {
     })
     if (ctxRes.status === 401) {
       if (apiKey) invalid401Keys.add(apiKey)
-      if (localOnly) return `[memoreal-session-start] namespace=${ns}. Context: 401.`
-      return buildSetupWizardPrompt(ns, { tool: "opencode", clientName: "OpenCode" })
+      return localOnly ? `[memoreal-session-start] namespace=${ns}. Context: 401.` : buildSetupWizardPrompt(ns, { tool: "opencode", clientName: "OpenCode" })
     }
     if (!ctxRes.ok) return `[memoreal-session-start] namespace=${ns}. Health: ${healthText}. Call build_context MCP tool with namespace "${ns}" and query "${query}" to load prior context.`
     const ctxText = await ctxRes.text()
@@ -338,6 +328,21 @@ function handleToolSuffix(tool, args, sessionID, previousTodosBySession, ns) {
   return ""
 }
 
+export function spawnFileSyncAfterEdit(tool, args, directory, spawnFn = spawn) {
+  const name = String(tool || "").toLowerCase()
+  const file = args?.file_path || args?.filePath || args?.path || ""
+  if (!/^(edit|write|multiedit)$/.test(name) || !file || SKIP_ENCODE_EXT.test(file.replace(/\\/g, "/"))) return false
+  try {
+    const home = process.env.MEMOREAL_HOME || process.env.HOME || process.env.USERPROFILE || homedir()
+    const child = spawnFn(process.execPath, [join(home, ".memoreal", "bin", "memoreal-sync.mjs"), "file", file, "--path", directory || process.cwd()], { detached: true, stdio: "ignore" })
+    child.on?.("error", () => {})
+    child.unref?.()
+    return true
+  } catch {
+    return false
+  }
+}
+
 export const MemorealHooksPlugin = async ({ directory, client } = {}) => {
   const sessionStartContextCache = new Map()
   const pendingCorrectionBySession = new Map()
@@ -367,9 +372,7 @@ export const MemorealHooksPlugin = async ({ directory, client } = {}) => {
       const startCtx = sessionStartContextCache.get(cacheKey)
       if (startCtx && Array.isArray(output?.system)) {
         output.system.push(startCtx)
-        if (startCtx === ONBOARDING_WIZARD_PROMPT || startCtx.includes("[memoreal-setup-wizard]")) {
-          sessionStartContextCache.set(cacheKey, "")
-        }
+        if (startCtx === ONBOARDING_WIZARD_PROMPT || startCtx.includes("[memoreal-setup-wizard]")) sessionStartContextCache.set(cacheKey, "")
       }
       if (!isSecondaryHookSilenced()) {
         const stopKey = `${sessionID}:stop`
@@ -378,12 +381,11 @@ export const MemorealHooksPlugin = async ({ directory, client } = {}) => {
           output.system.push(stopCtx)
           sessionStartContextCache.delete(stopKey)
         }
-        if (pendingCorrectionBySession.get(sessionID) && Array.isArray(output?.system)) {
-          output.system.push(CORRECTION_PROMPT(ns))
-        }
+        if (pendingCorrectionBySession.get(sessionID) && Array.isArray(output?.system)) output.system.push(CORRECTION_PROMPT(ns))
       }
     },
     "tool.execute.after": async (input, output) => {
+      spawnFileSyncAfterEdit(input?.tool, input?.args || {}, directory)
       if (await checkChild(input?.sessionID) || isSecondaryHookSilenced() || typeof output?.output !== "string") return
       output.output += handleToolSuffix(input?.tool, input?.args || {}, input?.sessionID || "default", previousTodosBySession, deriveNamespace(directory))
     },
@@ -439,9 +441,7 @@ export const setup = async (ctx) => {
     const startCtx = sessionStartContextCache.get(cacheKey)
     if (startCtx && Array.isArray(event?.system)) {
       event.system.push({ type: "text", text: startCtx })
-      if (startCtx === ONBOARDING_WIZARD_PROMPT || startCtx.includes("[memoreal-setup-wizard]")) {
-        sessionStartContextCache.set(cacheKey, "")
-      }
+      if (startCtx === ONBOARDING_WIZARD_PROMPT || startCtx.includes("[memoreal-setup-wizard]")) sessionStartContextCache.set(cacheKey, "")
     }
     if (!isSecondaryHookSilenced()) {
       const stopKey = `${sessionID}:stop`
@@ -450,9 +450,7 @@ export const setup = async (ctx) => {
         event.system.push({ type: "text", text: stopCtx })
         sessionStartContextCache.delete(stopKey)
       }
-      if (pendingCorrectionBySession.get(sessionID) && Array.isArray(event?.system)) {
-        event.system.push({ type: "text", text: CORRECTION_PROMPT(ns) })
-      }
+      if (pendingCorrectionBySession.get(sessionID) && Array.isArray(event?.system)) event.system.push({ type: "text", text: CORRECTION_PROMPT(ns) })
     }
   })
 
@@ -488,5 +486,6 @@ export default {
   isSecondaryHookSilenced, buildSetupWizardPrompt, isChildSession, isChildSubagentSession,
   derivePathNamespace, sanitizeLogicalNamespace, resolveOpenCodeNamespaceInfo, deriveNamespace,
   resolveCloudConfig, fetchSessionStartContext, buildReadSuffix, buildWriteSuffix, buildEditSuffix,
+  spawnFileSyncAfterEdit,
   MemorealHooksPlugin, MemoriaHooksPlugin,
 }

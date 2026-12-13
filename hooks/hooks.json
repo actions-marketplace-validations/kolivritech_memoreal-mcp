@@ -89,6 +89,16 @@
             "timeout": 3
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${MEMOREAL_HOME:-$HOME}/.memoreal/bin/memoreal-hook.mjs\" post-tool-use",
+            "timeout": 3
+          }
+        ]
       }
     ],
     "TaskCompleted": [

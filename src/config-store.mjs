@@ -1285,8 +1285,8 @@ export function provisionMemorealAgentAssets({ homeDir, projectDir, env, preferr
     }
   }
 
-  // 1. Install <homeDir>/.memoreal/bin/ {memoreal-ns, memoreal-ns.mjs, memoreal-ns.cmd, memoreal-hook.mjs, memoreal-connect-helper.mjs} (0o755) with .bak backup
-  const binScripts = ['memoreal-ns', 'memoreal-ns.mjs', 'memoreal-ns.cmd', 'memoreal-hook.mjs', 'memoreal-connect-helper.mjs'];
+  // 1. Install <homeDir>/.memoreal/bin/ {memoreal-ns, memoreal-ns.mjs, memoreal-ns.cmd, memoreal-hook.mjs, memoreal-sync-contract.mjs, memoreal-sync.mjs, memoreal-connect-helper.mjs} (0o755) with .bak backup
+  const binScripts = ['memoreal-ns', 'memoreal-ns.mjs', 'memoreal-ns.cmd', 'memoreal-hook.mjs', 'memoreal-sync-contract.mjs', 'memoreal-sync.mjs', 'memoreal-connect-helper.mjs'];
   for (const scriptName of binScripts) {
     const binSource = path.join(PACKAGE_ROOT, 'bin', scriptName);
     const binTarget = path.join(resolvedHome, '.memoreal', 'bin', scriptName);

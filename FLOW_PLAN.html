@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Memoreal MCP — Full-Value Flow Plan</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #11161d;
+    --text: #e6edf3;
+    --muted: #8b98a5;
+    --accent: #5cb3ff;
+    --border: #1f2730;
+    --code: #b9d6f2;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .deck {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    height: min(calc(100vh - 56px), calc(92vw * 9 / 16));
+    background: var(--panel);
+    border: 1px solid var(--border);
+  }
+  .slide {
+    position: absolute;
+    inset: 0;
+    padding: 4.2% 6%;
+    display: none;
+    flex-direction: column;
+    font-size: clamp(12px, 1.45vw, 20px);
+    line-height: 1.5;
+  }
+  .slide.active { display: flex; }
+  .slide.title { justify-content: center; }
+  .kicker {
+    font-size: 0.75em;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 0.7em;
+  }
+  h1 {
+    font-size: 2.9em;
+    font-weight: 700;
+    line-height: 1.15;
+    margin-bottom: 0.5em;
+    max-width: 92%;
+  }
+  h2 {
+    font-size: 1.75em;
+    font-weight: 650;
+    margin-bottom: 0.7em;
+  }
+  .sub {
+    color: var(--muted);
+    margin: 0.45em 0;
+    max-width: 88%;
+  }
+  ul { list-style: none; }
+  li {
+    margin: 0.5em 0;
+    padding-left: 1.15em;
+    position: relative;
+  }
+  li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.6em;
+    width: 0.4em;
+    height: 0.4em;
+    background: var(--accent);
+  }
+  li b { color: var(--text); }
+  .dense li { margin: 0.35em 0; font-size: 0.95em; }
+  .value {
+    margin-top: auto;
+    padding-top: 0.9em;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.92em;
+  }
+  .value b { color: var(--accent); }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.95em;
+  }
+  th, td {
+    text-align: left;
+    padding: 0.45em 0.8em;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    color: var(--muted);
+    font-weight: 600;
+    border-bottom: 1px solid var(--accent);
+  }
+  td:first-child { color: var(--accent); white-space: nowrap; }
+  code, .mono {
+    font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    color: var(--code);
+  }
+  pre {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1.1em 1.3em;
+    font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    font-size: 1.05em;
+    line-height: 1.75;
+    overflow: hidden;
+  }
+  .footnote {
+    margin-top: 0.8em;
+    color: var(--muted);
+    font-size: 0.85em;
+  }
+  .hud-progress {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 4px;
+    background: var(--border);
+    z-index: 10;
+  }
+  #progress {
+    height: 100%;
+    width: 10%;
+    background: var(--accent);
+  }
+  .hud-controls {
+    position: fixed;
+    right: 18px;
+    bottom: 16px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    z-index: 10;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  button {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 6px 14px;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+  <section class="slide title active">
+    <div class="kicker">Memoreal Cloud</div>
+    <h1>Memoreal MCP — Full-Value Flow Plan</h1>
+    <p class="sub">Deterministic long-term memory and code intelligence exposed as 32 MCP tools, a sync CLI, and five specialist agent wings.</p>
+    <p class="sub">Audience: developers onboarding a project to Memoreal, and teams standardizing memory-backed workflows across IDEs.</p>
+    <p class="sub">Follow Phase 0 → Phase 6 in order — Phase 0–1 once per machine, Phase 2 once per project (Turn-1), Phase 3 every session, Phase 4–5 as needed, Phase 6 at every session wrap-up.</p>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Overview</div>
+    <h2>Flow at a Glance</h2>
+    <table>
+      <thead>
+        <tr><th>Phase</th><th>Name</th><th>Cadence</th><th>Outcome</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>0</td><td>Prerequisites</td><td>once per machine</td><td>API key, Node.js &gt;= 18, target project</td></tr>
+        <tr><td>1</td><td>Install &amp; Connect</td><td>once per machine</td><td>binaries installed, key paired, MCP registered in 14 IDEs</td></tr>
+        <tr><td>2</td><td>Turn-1 Bootstrap</td><td>once per project</td><td>namespace derived, rules + symbols indexed</td></tr>
+        <tr><td>3</td><td>Daily Use</td><td>every session</td><td>grounded context + safe, informed code changes</td></tr>
+        <tr><td>4</td><td>Advanced Automation</td><td>optional</td><td>hooks, prompts, agent wings, auto-pairing</td></tr>
+        <tr><td>5</td><td>Team &amp; Organization</td><td>team setup</td><td>namespaces and observability</td></tr>
+        <tr><td>6</td><td>Maintenance &amp; Wrap-up</td><td>every session end</td><td>durable learnings, clean memory graph</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Phase 0</div>
+    <h2>Prerequisites</h2>
+    <ul>
+      <li><b>Memoreal Cloud API key</b> — exposed to tooling as <code>MEMOREAL_API_KEY</code>, stored later in <code>~/.memoreal/config.env</code></li>
+      <li><b>Node.js &gt;= 18</b> — required by the sync binaries and the MCP server</li>
+      <li><b>Target project directory</b> — a canonical project manifest (<code>package.json</code>, <code>Cargo.toml</code>, <code>pyproject.toml</code>, <code>go.mod</code>, <code>pom.xml</code>, …) or a git remote is recommended for reliable namespace derivation</li>
+      <li><b>Browser</b> — only needed for the one-click device-pairing step in Phase 1</li>
+    </ul>
+    <p class="value"><b>Outcome:</b> machine and project ready for a one-command install.</p>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Phase 1</div>
+    <h2>Install &amp; Connect</h2>
+    <ul>
+      <li><b><code>./install.sh</code></b> — installs binaries into <code>~/.memoreal/bin</code> and <code>~/.config/opencode/bin</code></li>
+      <li>Credentials (<code>MEMOREAL_API_KEY</code>) saved to <code>~/.memoreal/config.env</code> with mode <code>0600</code> (owner-only)</li>
+      <li>MCP server registered across <b>14 IDEs</b> (Claude Code, OpenCode, Codex CLI, Cursor, VS Code Copilot, and others)</li>
+      <li><b>One-click device pairing</b> (RFC 8628) — device code + verification URL in the browser; the key auto-saves, no copy-paste</li>
+      <li>Verify: <code>~/.memoreal/bin/memoreal-sync.mjs</code> and <code>memoreal-sync-contract.mjs</code> exist and are executable</li>
+      <li>Legacy cleanup removes stale <code>/memoria-*</code> tools while preserving the local <code>mcp.memoria</code> loopback (local engine fallback)</li>
+    </ul>
+    <p class="value"><b>Value:</b> one command turns any machine into a fully wired Memoreal client.</p>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Phase 2 · once per project</div>
+    <h2>Turn-1 Bootstrap</h2>
+    <ul>
+      <li><b><code>memoreal-ns .</code></b> — canonical namespace: project manifest (32 ecosystems) → <code>.memoreal-namespace</code> → git remote → git worktree → project root name</li>
+      <li>Never <code>org:</code>-prefixed; worktrees resolve to the canonical repository namespace — one shared memory space</li>
+      <li><b><code>bootstrap_project</code></b> — imports <code>CLAUDE.md</code>, <code>AGENTS.md</code>, <code>.cursorrules</code>, <code>README.md</code>; extracts up to <b>150 code symbols</b> with call relations; optionally writes <code>.cursor/rules/memoreal.mdc</code></li>
+      <li><b><code>/memoreal-sync-code</code></b> — walks the repo skipping <code>node_modules</code>, <code>.git</code>, <code>dist</code>; one <code>encode_memory</code> per file with <code>type: "semantic"</code>, <code>salience: 0.6</code>, and context <code>[["file", relPath], ["category", "code"], ["project", name]]</code></li>
+      <li>File-addressable context makes later <code>delete_by_context</code> cleanups precise</li>
+    </ul>
+    <p class="value"><b>Value:</b> zero re-discovery — rules, symbol map, and per-file code memories are already in Cloud.</p>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Phase 3 · every session</div>
+    <h2>Daily Use — The 32 MCP Tools, Step by Step</h2>
+    <ul class="dense">
+      <li><b>A — Open grounded:</b> <code>build_context</code> (one call replaces hours of re-explaining) + <code>health</code> (connectivity, quota headroom)</li>
+      <li><b>B — Discover structure:</b> <code>search_code</code>, <code>find_file</code>, <code>navigate</code>, <code>get_hierarchy</code>, <code>dead_code</code></li>
+      <li><b>C — Inspect before edits:</b> <code>explain_code</code>, <code>find_references</code>, <code>impact</code>, <code>call_tree</code>, <code>downstream_effects</code>, <code>implementors</code>, <code>rename</code></li>
+      <li><b>D — Review changes:</b> <code>diff_risk</code>, <code>explain_diff</code>, <code>test_gaps</code></li>
+      <li><b>E — Diagnose failures:</b> <code>explain_error</code>, <code>root_cause</code>, <code>trace_provenance</code></li>
+      <li><b>F — Write, read, prune memory:</b> <code>encode_memory</code>, <code>batch_encode</code>, <code>recall_memories</code>, <code>feedback</code>, <code>delete_by_context</code>, <code>forget_memory</code></li>
+      <li><b>G — Orchestrate:</b> <code>handoff_to_agent</code>, <code>list_agent_wings</code>, <code>stats</code>, <code>consolidate</code>, <code>connect_account</code></li>
+      <li>Beyond the 32 tools: <code>audit</code> (repo-wide review) and <code>pr-guard</code> (pre-merge guard) before opening or approving PRs</li>
+    </ul>
+    <p class="value"><b>Value:</b> grounded context + safe, informed code changes in every session.</p>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Phases 4–5 · optional / team setup</div>
+    <h2>Advanced Automation &amp; Team Organization</h2>
+    <ul class="dense">
+      <li><b>Hooks + OpenCode plugin</b> — automatic context injection at session start, wrap-up at session end, hands-free</li>
+      <li><b>Prompts</b> — <code>memoreal-session-start</code> (<code>build_context</code> + <code>health</code>) and <code>memoreal-wrap-up</code> (encode outcomes, run <code>consolidate</code>)</li>
+      <li><b>Agent wings</b> — <code>handoff_to_agent</code> routes findings to <code>architect</code>, <code>reviewer</code>, <code>qa</code>, <code>security</code>, <code>ops</code>; each wing owns an isolated <code>wing:&lt;id&gt;</code> namespace</li>
+      <li><b><code>connect_account start</code> / <code>wait</code></b> — RFC 8628 auto-pairing; <code>opencode.json</code> hot-reload picks up the saved key without restarting the IDE</li>
+      <li><b><code>shouldAutoLaunchCliWizard</code></b> — interactive TTY without credentials auto-launches the pairing wizard</li>
+      <li><b>Per-project namespaces</b> — auto-derived via <code>memoreal-ns</code> or forced via <code>MEMOREAL_NAMESPACE</code>; no cross-project leakage, no <code>org:</code> prefixes</li>
+      <li><b>Observability</b> — <code>health</code> (organization-wide), <code>stats</code> (per namespace), <code>list_agent_wings</code> (capacity planning before delegation)</li>
+    </ul>
+    <p class="value"><b>Value:</b> the memory loop runs automatically; teams share one durable, namespace-isolated knowledge base.</p>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Phase 6 · every session end</div>
+    <h2>Maintenance &amp; Wrap-up</h2>
+    <ul>
+      <li><b>Encode durable learnings</b> — decisions, bug root causes, and user rules via <code>encode_memory</code> with <code>type: "semantic"</code>, <code>salience &gt;= 0.9</code></li>
+      <li><b>Consolidate</b> — merges duplicates, links superseded state, promotes recurring high-salience episodic memories to Semantic (non-destructive to unique facts)</li>
+      <li><b>Re-index after major changes</b> — re-run <code>/memoreal-sync-code</code> so per-file symbol memories match the refactored tree</li>
+      <li><b>Prune</b> — <code>feedback</code> with <code>useful: false</code> dampens stale records; <code>delete_by_context</code> / <code>forget_memory</code> remove obsolete entries outright</li>
+      <li><b>Health check</b> — periodic <code>health</code> (organization) and <code>stats</code> (namespace) to watch quota headroom and memory growth</li>
+    </ul>
+    <p class="value"><b>Outcome:</b> durable learnings and a clean memory graph at every session end.</p>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Highlights</div>
+    <h2>Feature → Value</h2>
+    <table>
+      <thead>
+        <tr><th>Feature</th><th>Value</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>install.sh</td><td>one-command install: binaries, 0600 config, MCP registration in 14 IDEs</td></tr>
+        <tr><td>memoreal-ns</td><td>canonical, worktree-safe namespace derivation</td></tr>
+        <tr><td>bootstrap_project</td><td>Turn-1 seeding: docs + up to 150 symbols + optional rules file</td></tr>
+        <tr><td>memoreal-sync</td><td>full-repo semantic code index, one memory per file</td></tr>
+        <tr><td>build_context / explain_code / impact</td><td>one-call grounding and blast radius before edits</td></tr>
+        <tr><td>encode_memory / consolidate</td><td>durable, tiered knowledge and a clean, deduplicated graph</td></tr>
+        <tr><td>health / stats / list_agent_wings</td><td>organization- and namespace-level observability</td></tr>
+      </tbody>
+    </table>
+    <p class="footnote">Full 25-row map: FLOW_PLAN.md — Complete Feature → Value Map.</p>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Quick Reference</div>
+    <h2>Minimal Path to Value</h2>
+<pre>1. ./install.sh
+2. memoreal-ns .
+3. bootstrap_project             # MCP tool — Turn-1 rules + symbol seeding
+4. /memoreal-sync-code           # full codebase index (semantic, salience 0.6)
+5. build_context + health        # MCP tools — every session start
+6. explain_code / find_references  # before any edit
+7. encode_memory                 # type: semantic, salience: 0.9
+8. consolidate                   # every session wrap-up</pre>
+    <p class="value"><b>Value:</b> from bare machine to memory-backed sessions in eight commands.</p>
+  </section>
+
+</div>
+
+<div class="hud-progress"><div id="progress"></div></div>
+<div class="hud-controls">
+  <button id="prev" type="button">Prev</button>
+  <span id="counter">1 / 10</span>
+  <button id="next" type="button">Next</button>
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll(".slide"))
+  const progress = document.getElementById("progress")
+  const counter = document.getElementById("counter")
+  let index = 0
+
+  function render() {
+    slides.forEach((slide, i) => slide.classList.toggle("active", i === index))
+    progress.style.width = ((index + 1) / slides.length * 100) + "%"
+    counter.textContent = (index + 1) + " / " + slides.length
+  }
+
+  function go(delta) {
+    index = Math.min(slides.length - 1, Math.max(0, index + delta))
+    render()
+  }
+
+  document.getElementById("next").addEventListener("click", () => go(1))
+  document.getElementById("prev").addEventListener("click", () => go(-1))
+
+  document.getElementById("deck").addEventListener("click", (event) => {
+    go(event.clientX < window.innerWidth * 0.3 ? -1 : 1)
+  })
+
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowRight" || event.key === " " || event.key === "PageDown") {
+      event.preventDefault()
+      go(1)
+    } else if (event.key === "ArrowLeft" || event.key === "PageUp") {
+      event.preventDefault()
+      go(-1)
+    } else if (event.key === "Home") {
+      index = 0
+      render()
+    } else if (event.key === "End") {
+      index = slides.length - 1
+      render()
+    }
+  })
+
+  render()
+</script>
+</body>
+</html>
