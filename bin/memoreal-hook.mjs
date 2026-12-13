@@ -5,6 +5,7 @@ import os from "node:os"
 import cp from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { deriveNamespaceCrossOs, resolveProjectNamespaceInfo, MEMOREAL_CLIENT_VERSION } from "./memoreal-ns.mjs"
+import { isValidHookPayload } from "./memoreal-sync-contract.mjs"
 
 export function isPlaceholderApiKey(raw) {
   if (typeof raw !== "string") return true
@@ -42,6 +43,23 @@ export function resolveHomeDir() {
       : process.env.HOME || process.env.USERPROFILE) ||
     os.homedir()
   )
+}
+
+export function spawnFileSyncForHook(toolName, filePath, baseDir, spawnFn = cp.spawn) {
+  if (!["Edit", "Write", "MultiEdit"].includes(toolName)) return false
+  if (!filePath) return false
+  try {
+    const syncScript = path.join(resolveHomeDir(), ".memoreal", "bin", "memoreal-sync.mjs")
+    const child = spawnFn(process.execPath, [syncScript, "file", filePath, "--path", baseDir || process.cwd()], {
+      detached: true,
+      stdio: "ignore",
+    })
+    child.on?.("error", () => {})
+    child.unref?.()
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function resolveCloudConfig(customHome) {
@@ -217,6 +235,9 @@ async function runHook() {
     eventName = "PostToolUse"
     matcher = arg1
   }
+  if (arg1 === "post-tool-use") {
+    eventName = "PostToolUse"
+  }
 
   const { apiUrl, apiKey, localOnly, baseHome } = resolveCloudConfig()
 
@@ -368,6 +389,7 @@ async function runHook() {
     }
 
     let file = ""
+    let stdinToolName = ""
     const rawStdin = readStdinSync()
     if (rawStdin) {
       try {
@@ -378,6 +400,7 @@ async function runHook() {
           json?.file_path ||
           json?.path ||
           ""
+        stdinToolName = typeof json?.tool_name === "string" ? json.tool_name : ""
       } catch {}
     }
 
@@ -390,6 +413,11 @@ async function runHook() {
       /(?:^|\/)\.env(?:[.-].*)?$/i.test(norm)
     const isCode =
       /\.(rs|py|ts|tsx|js|jsx|mjs|cjs|go|java|kt|kts|c|h|cc|cpp|hpp|cxx|cs|rb|php|swift|scala|sh|bash|zsh|sql|proto)$/i.test(norm)
+
+    const syncPayload = { tool_name: stdinToolName || matcher, file_path: file }
+    if (!isSkip && isValidHookPayload(syncPayload)) {
+      spawnFileSyncForHook(syncPayload.tool_name, syncPayload.file_path, process.cwd())
+    }
 
     if (matcher === "Write") {
       if (isSkip) return

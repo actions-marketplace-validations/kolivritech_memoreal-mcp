@@ -151,12 +151,13 @@ test('llms-install.md exists and satisfies specification and privacy constraints
   assert.equal(content.match(phoneRegex), null, 'llms-install.md must not contain phone numbers');
 });
 
-test('all 5 skills/*/SKILL.md files have valid YAML frontmatter with quoted bracket argument-hints', () => {
+test('all 6 skills/*/SKILL.md files have valid YAML frontmatter with quoted bracket argument-hints', () => {
   const expectedSkills = [
     'memoreal-connect',
     'memoreal-doctor',
     'memoreal-sync',
     'memoreal-sync-code',
+    'memoreal-sync-code-full',
     'memoreal-wrap-up',
   ];
 
@@ -170,7 +171,7 @@ test('all 5 skills/*/SKILL.md files have valid YAML frontmatter with quoted brac
   assert.deepEqual(
     discoveredSkills,
     expectedSkills,
-    'skills/ directory set must match the 5 expected skills so no skill is silently skipped'
+    'skills/ directory set must match the 6 expected skills so no skill is silently skipped'
   );
 
   for (const skillDir of discoveredSkills) {

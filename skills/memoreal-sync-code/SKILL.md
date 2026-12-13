@@ -34,6 +34,8 @@ if [ -x "$SYNC_BIN" ]; then
 fi
 ```
 
+Subsequent runs are incremental — only files whose content changed since the last sync (tracked in the memoreal-sync-state marker at `.memoreal/sync-state.json`) are re-encoded; use `/memoreal-sync-code-full` to force a full resync.
+
 If `~/.memoreal/bin/memoreal-sync` (or `~/.memoria/bin/memoria-sync`) is not installed locally, index the current repository directly into Memoreal Cloud using the `batch_encode` MCP tool under namespace `$($HOME/.memoreal/bin/memoreal-ns 2>/dev/null || $HOME/.memoria/bin/memoria-ns)` (encoding key modules, exported functions/types/classes, and architecture summaries with `[["file", "<relative_path>"], ["category", "code"]]`).
 
 After indexing, report: files indexed, memories created, project name, namespace.
