@@ -123,6 +123,13 @@ describe('install.sh Script Verification', () => {
     assert.ok(installShContent.includes('cp "$SCRIPT_DIR/bin/memoreal-hook.mjs" "$BIN_DIR/memoreal-hook.mjs"'));
     assert.ok(installShContent.includes('cp "$SCRIPT_DIR/bin/memoreal-connect-helper.mjs" "$BIN_DIR/memoreal-connect-helper.mjs"'));
   });
+
+  it('copies memoreal-sync.mjs and memoreal-sync-contract.mjs to $BIN_DIR and $OPENCODE_DIR/bin', () => {
+    assert.ok(installShContent.includes('cp "$SCRIPT_DIR/bin/memoreal-sync.mjs" "$BIN_DIR/memoreal-sync.mjs"'));
+    assert.ok(installShContent.includes('cp "$SCRIPT_DIR/bin/memoreal-sync-contract.mjs" "$BIN_DIR/memoreal-sync-contract.mjs"'));
+    assert.ok(installShContent.includes('cp "$SCRIPT_DIR/bin/memoreal-sync.mjs" "$OPENCODE_DIR/bin/memoreal-sync.mjs"'));
+    assert.ok(installShContent.includes('cp "$SCRIPT_DIR/bin/memoreal-sync-contract.mjs" "$OPENCODE_DIR/bin/memoreal-sync-contract.mjs"'));
+  });
 });
 
 describe('bin/memoreal-ns and bin/memoria-ns Namespace Resolvers', () => {
@@ -398,17 +405,31 @@ describe('install.sh Execution & Security Isolation', () => {
       assert.ok(fs.existsSync(path.join(binDir, 'memoreal-ns.cmd')));
       assert.ok(fs.existsSync(path.join(binDir, 'memoreal-hook.mjs')));
       assert.ok(fs.existsSync(path.join(binDir, 'memoreal-connect-helper.mjs')));
+      assert.ok(fs.existsSync(path.join(binDir, 'memoreal-sync.mjs')));
+      assert.ok(fs.existsSync(path.join(binDir, 'memoreal-sync-contract.mjs')));
 
       const opencodeBin = path.join(tmpXdg, 'opencode', 'bin', 'memoreal-ns.mjs');
       assert.ok(fs.existsSync(opencodeBin), 'Must co-install opencode/bin/memoreal-ns.mjs');
       const opencodeConnectHelper = path.join(tmpXdg, 'opencode', 'bin', 'memoreal-connect-helper.mjs');
       assert.ok(fs.existsSync(opencodeConnectHelper), 'Must co-install opencode/bin/memoreal-connect-helper.mjs');
+      const opencodeSyncBin = path.join(tmpXdg, 'opencode', 'bin', 'memoreal-sync.mjs');
+      assert.ok(fs.existsSync(opencodeSyncBin), 'Must co-install opencode/bin/memoreal-sync.mjs');
+      const opencodeSyncContractBin = path.join(tmpXdg, 'opencode', 'bin', 'memoreal-sync-contract.mjs');
+      assert.ok(fs.existsSync(opencodeSyncContractBin), 'Must co-install opencode/bin/memoreal-sync-contract.mjs');
 
       if (process.platform !== 'win32') {
         const binHelperStat = fs.statSync(path.join(binDir, 'memoreal-connect-helper.mjs'));
         assert.ok((binHelperStat.mode & 0o100) !== 0, 'memoreal-connect-helper.mjs must be executable');
         const opencodeHelperStat = fs.statSync(opencodeConnectHelper);
         assert.ok((opencodeHelperStat.mode & 0o100) !== 0, 'opencode memoreal-connect-helper.mjs must be executable');
+        const binSyncStat = fs.statSync(path.join(binDir, 'memoreal-sync.mjs'));
+        assert.ok((binSyncStat.mode & 0o100) !== 0, 'memoreal-sync.mjs must be executable');
+        const binContractStat = fs.statSync(path.join(binDir, 'memoreal-sync-contract.mjs'));
+        assert.ok((binContractStat.mode & 0o100) !== 0, 'memoreal-sync-contract.mjs must be executable');
+        const opencodeSyncStat = fs.statSync(opencodeSyncBin);
+        assert.ok((opencodeSyncStat.mode & 0o100) !== 0, 'opencode memoreal-sync.mjs must be executable');
+        const opencodeSyncContractStat = fs.statSync(opencodeSyncContractBin);
+        assert.ok((opencodeSyncContractStat.mode & 0o100) !== 0, 'opencode memoreal-sync-contract.mjs must be executable');
       }
 
       const pluginsDir = path.join(tmpXdg, 'opencode', 'plugins');
