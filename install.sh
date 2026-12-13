@@ -408,6 +408,10 @@ if [ -f "$SCRIPT_DIR/bin/memoreal-sync.mjs" ]; then
   cp "$SCRIPT_DIR/bin/memoreal-sync.mjs" "$BIN_DIR/memoreal-sync.mjs"
   chmod +x "$BIN_DIR/memoreal-sync.mjs" 2>/dev/null || true
 fi
+if [ -f "$SCRIPT_DIR/bin/memoreal-sync-contract.mjs" ]; then
+  cp "$SCRIPT_DIR/bin/memoreal-sync-contract.mjs" "$BIN_DIR/memoreal-sync-contract.mjs"
+  chmod +x "$BIN_DIR/memoreal-sync-contract.mjs" 2>/dev/null || true
+fi
 if [ -f "$SCRIPT_DIR/bin/memoreal-ns.cmd" ]; then
   cp "$SCRIPT_DIR/bin/memoreal-ns.cmd" "$BIN_DIR/memoreal-ns.cmd"
 fi
@@ -424,7 +428,7 @@ fi
 if [ ! -L "$MEMORIA_DIR" ] && [ "$MEMORIA_DIR/bin" != "$BIN_DIR" ]; then
   mkdir -p "$MEMORIA_DIR/bin"
   chmod 700 "$MEMORIA_DIR/bin" 2>/dev/null || true
-  for f in memoreal-ns memoria-ns memoreal-ns.mjs memoreal-ns.cmd memoreal-hook.mjs memoreal-connect-helper.mjs; do
+  for f in memoreal-ns memoria-ns memoreal-ns.mjs memoreal-ns.cmd memoreal-hook.mjs memoreal-connect-helper.mjs memoreal-sync-contract.mjs; do
     if [ -f "$SCRIPT_DIR/bin/$f" ]; then
       cp "$SCRIPT_DIR/bin/$f" "$MEMORIA_DIR/bin/$f"
       if [ "${f%.cmd}" = "$f" ]; then
@@ -442,6 +446,10 @@ fi
 if [ -f "$SCRIPT_DIR/bin/memoreal-sync.mjs" ]; then
   cp "$SCRIPT_DIR/bin/memoreal-sync.mjs" "$OPENCODE_DIR/bin/memoreal-sync.mjs"
   chmod +x "$OPENCODE_DIR/bin/memoreal-sync.mjs" 2>/dev/null || true
+fi
+if [ -f "$SCRIPT_DIR/bin/memoreal-sync-contract.mjs" ]; then
+  cp "$SCRIPT_DIR/bin/memoreal-sync-contract.mjs" "$OPENCODE_DIR/bin/memoreal-sync-contract.mjs"
+  chmod +x "$OPENCODE_DIR/bin/memoreal-sync-contract.mjs" 2>/dev/null || true
 fi
 if [ -f "$SCRIPT_DIR/bin/memoreal-connect-helper.mjs" ]; then
   cp "$SCRIPT_DIR/bin/memoreal-connect-helper.mjs" "$OPENCODE_DIR/bin/memoreal-connect-helper.mjs"
