@@ -188,6 +188,101 @@ test("file subcommand encodes one file and prints Encoded", async () => {
   }
 })
 
+async function startFailingMockServer(failWhen) {
+  const server = http.createServer((req, res) => {
+    let body = ""
+    req.on("data", (c) => (body += c))
+    req.on("end", () => {
+      const fail = failWhen ? failWhen(body) : true
+      if (fail) {
+        res.writeHead(400, { "content-type": "application/json", connection: "close" })
+        res.end(JSON.stringify({ error: "forced failure" }))
+      } else {
+        res.writeHead(200, { "content-type": "application/json", connection: "close" })
+        res.end(JSON.stringify({ jsonrpc: "2.0", id: "mock", result: { ok: true } }))
+      }
+    })
+  })
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+  return server
+}
+
+test("total encode failure leaves no marker, exits 0, prints retry message", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sync-test-"))
+  const server = await startFailingMockServer()
+  try {
+    fs.writeFileSync(path.join(tmp, "a.ts"), "export function a() {}\n")
+    const run = await runCli(["code", "--path", tmp, "--api-url", `http://127.0.0.1:${server.address().port}`, "--api-key", "test-key"])
+    assert.strictEqual(run.code, 0, run.errOut)
+    assert.strictEqual(mod.readSyncState(tmp), null, "marker must not be written when every encode failed")
+    assert.ok(run.errOut.includes("Marker NOT written"), run.errOut)
+    assert.ok(run.errOut.includes("the next sync will retry"), run.errOut)
+  } finally {
+    await stopMockServer(server)
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test("partial encode failure leaves no marker", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sync-test-"))
+  const server = await startFailingMockServer((body) => body.includes("b.ts"))
+  try {
+    fs.writeFileSync(path.join(tmp, "a.ts"), "export function a() {}\n")
+    fs.writeFileSync(path.join(tmp, "b.ts"), "export function b() {}\n")
+    const run = await runCli(["code", "--path", tmp, "--api-url", `http://127.0.0.1:${server.address().port}`, "--api-key", "test-key"])
+    assert.strictEqual(run.code, 0, run.errOut)
+    assert.ok(run.out.includes("Failed: 1"), run.out)
+    assert.strictEqual(mod.readSyncState(tmp), null, "marker must not be written when any encode failed")
+    assert.ok(run.errOut.includes("Marker NOT written"), run.errOut)
+  } finally {
+    await stopMockServer(server)
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test("clean run writes marker, retry after failure deep-syncs again, empty project writes marker", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sync-test-"))
+  const counter = { count: 0 }
+  const failing = await startFailingMockServer()
+  try {
+    const failUrl = `http://127.0.0.1:${failing.address().port}`
+    fs.writeFileSync(path.join(tmp, "a.ts"), "export function a() {}\n")
+    const failRun = await runCli(["code", "--path", tmp, "--api-url", failUrl, "--api-key", "test-key"])
+    assert.strictEqual(failRun.code, 0, failRun.errOut)
+    assert.strictEqual(mod.readSyncState(tmp), null)
+  } finally {
+    await stopMockServer(failing)
+  }
+  const server = await startMockServer(counter)
+  try {
+    const url = `http://127.0.0.1:${server.address().port}`
+    const retryRun = await runCli(["code", "--path", tmp, "--api-url", url, "--api-key", "test-key"])
+    assert.strictEqual(retryRun.code, 0, retryRun.errOut)
+    assert.ok(retryRun.out.includes("Deep sync: 1 files"), retryRun.out)
+    assert.strictEqual(counter.count, 1)
+    const state = mod.readSyncState(tmp)
+    assert.ok(state && state.files && /^[0-9a-f]{64}$/.test(state.files["a.ts"]))
+    const incrRun = await runCli(["code", "--path", tmp, "--api-url", url, "--api-key", "test-key"])
+    assert.strictEqual(incrRun.code, 0, incrRun.errOut)
+    assert.ok(incrRun.out.includes("Incremental: 0 changed files"), incrRun.out)
+    assert.strictEqual(counter.count, 1)
+  } finally {
+    await stopMockServer(server)
+  }
+  const emptyTmp = fs.mkdtempSync(path.join(os.tmpdir(), "sync-test-"))
+  const emptyServer = await startMockServer({ count: 0 })
+  try {
+    const run = await runCli(["code", "--path", emptyTmp, "--api-url", `http://127.0.0.1:${emptyServer.address().port}`, "--api-key", "test-key"])
+    assert.strictEqual(run.code, 0, run.errOut)
+    const state = mod.readSyncState(emptyTmp)
+    assert.ok(state && state.files && Object.keys(state.files).length === 0, "empty project must still write the marker")
+  } finally {
+    await stopMockServer(emptyServer)
+    fs.rmSync(tmp, { recursive: true, force: true })
+    fs.rmSync(emptyTmp, { recursive: true, force: true })
+  }
+})
+
 test("file subcommand falls back to MEMOREAL_API_URL/MEMOREAL_API_KEY env credentials", async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sync-test-"))
   const counter = { count: 0 }

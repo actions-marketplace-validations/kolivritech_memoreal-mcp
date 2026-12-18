@@ -37,6 +37,8 @@ import {
 } from "../opencode/memoria-hooks.js"
 import memoriaDefault from "../opencode/memoria-hooks.js"
 
+const pkgVersion = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version
+
 describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard", () => {
   let tempHome
   let originalEnv
@@ -63,6 +65,11 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
     }
     if (fs.existsSync(path.resolve("bin/memoreal-ns.mjs"))) {
       fs.copyFileSync(path.resolve("bin/memoreal-ns.mjs"), path.join(binDir, "memoreal-ns.mjs"))
+    }
+    for (const name of ["memoreal-hook.mjs", "memoreal-sync-contract.mjs"]) {
+      if (fs.existsSync(path.resolve("bin", name))) {
+        fs.copyFileSync(path.resolve("bin", name), path.join(binDir, name))
+      }
     }
   })
 
@@ -265,12 +272,12 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
       // chat.message with correction does not produce correction output when unregistered
       const unregisteredParts = [{ type: "text", text: "no, that is wrong" }]
       await plugin["chat.message"]({ sessionID: "s1" }, { parts: unregisteredParts })
-      assert.equal(unregisteredParts.length, 1, "Unregistered sessions must receive no appended delivery parts")
+      assert.equal(unregisteredParts.length, 2, "Unregistered sessions receive only the onboarding wizard riding the chat.message tail — the onboarding channel is not a silenced secondary hook")
+      assert.match(unregisteredParts[1].text, /\[memoreal-setup-wizard\]/)
       const systemOutput = { system: [] }
       await plugin["experimental.chat.system.transform"]({ sessionID: "s1" }, systemOutput)
-      // Only the one-time onboarding wizard prompt is injected, NO correction message!
-      assert.equal(systemOutput.system.length, 1)
-      assert.equal(systemOutput.system[0], ONBOARDING_PROMPT_DIRECT)
+      // The wizard was consumed from the chat.message tail, so the system block stays free of session-start prompts
+      assert.equal(systemOutput.system.length, 0)
     })
 
     test("setup (V2) stays silent on tool execution, compaction, and stop when unregistered", async () => {
@@ -594,7 +601,7 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
       assert.match(editRes.stdout, new RegExp(`\\(namespace: ${expectedNs}\\)`))
     })
 
-    test("ALL 10 hooks: fallback NS matches PWD (stripping worktrees) with zero stderr when registered without bin/memoreal-ns", () => {
+    test("ALL 10 hooks: fallback NS matches PWD (stripping worktrees) with zero stderr when registered without bin/memoreal-ns", async () => {
       let p = process.cwd()
       p = p.replace(/\/\.worktrees\/.*$/, "").replace(/\/\.claude\/worktrees\/.*$/, "").replace(/\/\.opencode\/worktrees\/.*$/, "")
       const expectedNs = p.replace(/\//g, "-")
@@ -602,6 +609,15 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
 
       const emptyHome = fs.mkdtempSync(path.join(os.tmpdir(), "memoreal-no-ns-"))
       try {
+        // The node SessionStart runner statically imports memoreal-ns.mjs and memoreal-sync-contract.mjs,
+        // so the trio must be staged even in the otherwise-empty home.
+        const emptyBinDir = path.join(emptyHome, ".memoreal", "bin")
+        fs.mkdirSync(emptyBinDir, { recursive: true })
+        for (const name of ["memoreal-hook.mjs", "memoreal-ns.mjs", "memoreal-sync-contract.mjs"]) {
+          fs.copyFileSync(path.resolve("bin", name), path.join(emptyBinDir, name))
+        }
+        const { resolveProjectNamespaceInfo } = await import("../bin/memoreal-ns.mjs")
+        const nodeNs = resolveProjectNamespaceInfo(process.cwd()).namespace
         const validEnv = {
           ...process.env,
           MEMOREAL_HOME: emptyHome,
@@ -609,14 +625,16 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
           MEMOREAL_API_URL: "http://127.0.0.1:1",
         }
 
-      // 1. SessionStart
+      // 1. SessionStart — the node runner resolves the namespace through bin/memoreal-ns.mjs
+      // (manifest-first) instead of the bash path fallback, so assert against the resolved namespace.
       const startRes = cp.spawnSync("sh", ["-c", hooksData.hooks.SessionStart[0].hooks[0].command], {
         env: validEnv,
         encoding: "utf8",
       })
       assert.equal(startRes.status, 0)
       assert.equal(startRes.stderr, "")
-      assert.match(startRes.stdout, new RegExp(`namespace[=:\\s"]+${expectedNs}`))
+      const escapedNodeNs = nodeNs.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      assert.match(startRes.stdout, new RegExp(`namespace[=:\\s"]+${escapedNodeNs}`))
 
       // 2. PreCompact
       const preCompactRes = cp.spawnSync("sh", ["-c", hooksData.hooks.PreCompact[0].hooks[0].command], {
@@ -906,12 +924,11 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
         },
       }
 
-      const cleanup = await setup(mockCtx)
+      await setup(mockCtx)
 
       const toolHook = hooksRegistered.get("tool.execute.after")
       const compactionHook = hooksRegistered.get("session.compaction")
       const contextHook = hooksRegistered.get("session.context")
-      const promptHook = hooksRegistered.get("session.prompt")
 
       // --- 1. ROOT SESSION (ses_root) ---
       // Read tool on markdown
@@ -1035,8 +1052,6 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
       })
       assert.equal(envLeafRead.content, "leaf read", "Must suppress when PRD_FLASH_LEAF_WORKER=1")
       delete process.env.PRD_FLASH_LEAF_WORKER
-
-      cleanup()
     })
 
     test("v1 MemorealHooksPlugin executes in root session without ReferenceError and suppresses in child sessions", async () => {
@@ -1746,7 +1761,7 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
       }
     })
 
-    test("hooks.json SessionStart: sends X-Memoreal-Client-Version: 1.1.3 header", async () => {
+    test("hooks.json SessionStart: sends X-Memoreal-Client-Version header matching package.json", async () => {
       let recordedHeaders = null
       const server = http.createServer((req, res) => {
         if (req.url === "/v1/health") {
@@ -1792,12 +1807,81 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
         assert.equal(res.status, 0)
         assert.equal(res.stderr, "")
         assert.ok(recordedHeaders, "Server should have received POST /v1/memories/context")
-        assert.equal(recordedHeaders["x-memoreal-client-version"], "1.1.3")
+        assert.equal(recordedHeaders["x-memoreal-client-version"], pkgVersion)
       } finally {
         if (typeof server.closeAllConnections === "function") {
           server.closeAllConnections()
         }
         await new Promise((resolve) => server.close(resolve))
+      }
+    })
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+    function writeFakeSyncScript() {
+      fs.writeFileSync(
+        path.join(tempHome, ".memoreal", "bin", "memoreal-sync.mjs"),
+        "import fs from 'node:fs';\nfs.writeFileSync(process.env.MEMOREAL_TEST_SENTINEL, 'spawned ' + process.argv.slice(2).join(' '));\n"
+      )
+    }
+
+    test("SessionStart spawns a credentialed full sync when the sync-state marker is absent", async () => {
+      writeFakeSyncScript()
+      const proj = fs.mkdtempSync(path.join(os.tmpdir(), "memoreal-proj-"))
+      const sentinel = path.join(proj, "sentinel.txt")
+      try {
+        const res = cp.spawnSync(process.execPath, [path.join(tempHome, ".memoreal", "bin", "memoreal-hook.mjs"), "SessionStart"], {
+          env: {
+            ...process.env,
+            MEMOREAL_HOME: tempHome,
+            MEMOREAL_API_KEY: "mem_dev_valid123",
+            MEMOREAL_API_URL: "http://127.0.0.1:9",
+            MEMOREAL_TEST_SENTINEL: sentinel,
+          },
+          cwd: proj,
+          encoding: "utf8",
+        })
+        assert.equal(res.status, 0)
+        assert.equal(res.stderr, "")
+        assert.match(res.stdout, /\[memoreal-session-start\]/)
+
+        const deadline = Date.now() + 3000
+        while (!fs.existsSync(sentinel) && Date.now() < deadline) {
+          await sleep(100)
+        }
+        assert.ok(fs.existsSync(sentinel), "the detached full sync must spawn when .memoreal/sync-state.json is absent")
+        const recorded = fs.readFileSync(sentinel, "utf8")
+        assert.match(recorded, /--api-url/)
+        assert.ok(recorded.includes("http://127.0.0.1:9"), `the spawned argv must carry the resolved --api-url, got: ${recorded}`)
+        assert.match(recorded, /--api-key/)
+      } finally {
+        fs.rmSync(proj, { recursive: true, force: true })
+      }
+    })
+
+    test("SessionStart does not spawn a full sync when the sync-state marker is present", async () => {
+      writeFakeSyncScript()
+      const proj = fs.mkdtempSync(path.join(os.tmpdir(), "memoreal-proj-"))
+      const sentinel = path.join(proj, "sentinel.txt")
+      try {
+        fs.mkdirSync(path.join(proj, ".memoreal"), { recursive: true })
+        fs.writeFileSync(path.join(proj, ".memoreal", "sync-state.json"), '{"files":{}}')
+        const res = cp.spawnSync(process.execPath, [path.join(tempHome, ".memoreal", "bin", "memoreal-hook.mjs"), "SessionStart"], {
+          env: {
+            ...process.env,
+            MEMOREAL_HOME: tempHome,
+            MEMOREAL_API_KEY: "mem_dev_valid123",
+            MEMOREAL_API_URL: "http://127.0.0.1:9",
+            MEMOREAL_TEST_SENTINEL: sentinel,
+          },
+          cwd: proj,
+          encoding: "utf8",
+        })
+        assert.equal(res.status, 0)
+        await sleep(1500)
+        assert.equal(fs.existsSync(sentinel), false, "a present sync-state.json marker must suppress the full-sync spawn")
+      } finally {
+        fs.rmSync(proj, { recursive: true, force: true })
       }
     })
 
@@ -2507,6 +2591,61 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
       const statusRes = await cloudController.handleConnectAccount({ action: "status" })
       assert.notEqual(statusRes.status, "already_connected")
       cloudController.close()
+    })
+  })
+
+  describe("WS-0: Shared session-start cache, sniff dedupe & wizard tail delivery", () => {
+    const countSessionStart = (arr) =>
+      (arr || []).map((s) => (typeof s === "string" ? s : s?.text || "")).join("\n").split("[memoreal-session-start]").length - 1
+
+    test("V2 context hook and V1 transform share one cache and deliver exactly one session-start block per system array", async () => {
+      process.env.MEMOREAL_API_KEY = "mem_dev_valid123"
+      process.env.MEMOREAL_API_URL = "http://127.0.0.1:9"
+      const client = {
+        session: { get: async ({ sessionID }) => ({ id: sessionID, parentID: null, agent: "default" }) },
+      }
+      const plugin = await MemorealHooksPlugin({ directory: tempHome, client })
+      const reg = new Map()
+      await setup({
+        location: { directory: tempHome },
+        session: { get: client.session.get, hook: async (name, handler) => reg.set(`session.${name}`, handler) },
+        tool: { hook: async (name, handler) => reg.set(`tool.${name}`, handler) },
+        event: { subscribe: async function* () {} },
+      })
+
+      const arr = []
+      await reg.get("session.context")({ sessionID: "ses_dedupe_v2v1", system: arr })
+      await plugin["experimental.chat.system.transform"]({ sessionID: "ses_dedupe_v2v1" }, { system: arr })
+      assert.equal(countSessionStart(arr), 1, "V1 transform must not duplicate the block already delivered by the V2 context hook")
+
+      const arr2 = []
+      await plugin["experimental.chat.system.transform"]({ sessionID: "ses_dedupe_v1v2" }, { system: arr2 })
+      await reg.get("session.context")({ sessionID: "ses_dedupe_v1v2", system: arr2 })
+      assert.equal(countSessionStart(arr2), 1, "V2 context hook must not duplicate the block already delivered by V1 transform")
+
+      const arr3 = []
+      await plugin["experimental.chat.system.transform"]({ sessionID: "ses_dedupe_fresh" }, { system: arr3 })
+      assert.equal(countSessionStart(arr3), 1, "a fresh array for a new session still receives the block exactly once")
+    })
+
+    test("the onboarding wizard is delivered exactly once via the chat.message tail and never enters the system block", async () => {
+      const client = {
+        session: { get: async ({ sessionID }) => ({ id: sessionID, parentID: null, agent: "default" }) },
+      }
+      const plugin = await MemorealHooksPlugin({ directory: tempHome, client })
+
+      const parts = [{ type: "text", text: "hello" }]
+      await plugin["chat.message"]({ sessionID: "ses_wizard_once" }, { parts })
+      assert.equal(parts.length, 2, "the wizard rides the chat.message tail above the silence gate")
+      assert.match(parts[1].text, /\[memoreal-setup-wizard\]/)
+
+      const parts2 = [{ type: "text", text: "again" }]
+      await plugin["chat.message"]({ sessionID: "ses_wizard_once" }, { parts: parts2 })
+      assert.equal(parts2.length, 1, "the wizard must be delivered exactly once per session")
+
+      const sys = { system: [] }
+      await plugin["experimental.chat.system.transform"]({ sessionID: "ses_wizard_once" }, sys)
+      assert.equal(sys.system.length, 0, "the consumed wizard must never enter the system block")
     })
   })
 })

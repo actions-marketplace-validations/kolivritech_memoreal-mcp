@@ -15,6 +15,8 @@ import {
   wildcardMatch,
 } from '../src/bootstrap.mjs';
 
+const pkgVersion = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
 describe('bootstrap module', () => {
   let tmpDir;
 
@@ -439,8 +441,8 @@ impl Storage for MemoryStorage {
 
       assert.ok(requests.length > 0);
       for (const req of requests) {
-        assert.equal(req.options.headers['X-Memoreal-Client-Version'], '1.1.3');
-        assert.equal(req.options.headers['User-Agent'], '@kolivri/memoreal-mcp/1.1.3');
+        assert.equal(req.options.headers['X-Memoreal-Client-Version'], pkgVersion);
+        assert.equal(req.options.headers['User-Agent'], `@kolivri/memoreal-mcp/${pkgVersion}`);
         assert.equal(req.options.headers['X-Memoreal-Code-Project'], '1');
         assert.ok(req.options.headers['X-Memoreal-Legacy-Namespace']);
         assert.notEqual(req.options.headers['X-Memoreal-Legacy-Namespace'], 'telecom-voice');
@@ -470,7 +472,7 @@ impl Storage for MemoryStorage {
       });
 
       assert.ok(explicitRequests.length > 0);
-      assert.equal(explicitRequests[0].options.headers['X-Memoreal-Client-Version'], '1.1.3');
+      assert.equal(explicitRequests[0].options.headers['X-Memoreal-Client-Version'], pkgVersion);
       assert.equal(explicitRequests[0].options.headers['X-Memoreal-Legacy-Namespace'], undefined);
       assert.equal(explicitRequests[0].options.headers['X-Memoreal-Code-Project'], undefined);
 

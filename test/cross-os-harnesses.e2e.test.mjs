@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -110,7 +110,45 @@ function createMockCloudFetch() {
   };
 }
 
+// SessionStart executions in this suite pass no cwd option, so the hook process inherits
+// the repo root; without a marker there the SessionStart spawn guard fires a real
+// detached full sync on any machine exporting credentials or *_LOCAL_ONLY.
+const REPO_MEMOREAL_DIR = path.join(process.cwd(), '.memoreal');
+const REPO_SYNC_MARKER = path.join(REPO_MEMOREAL_DIR, 'sync-state.json');
+
+function seedRepoSyncMarker() {
+  const dirCreated = !fs.existsSync(REPO_MEMOREAL_DIR);
+  const markerExisted = fs.existsSync(REPO_SYNC_MARKER);
+  if (!markerExisted) {
+    fs.mkdirSync(REPO_MEMOREAL_DIR, { recursive: true });
+    fs.writeFileSync(REPO_SYNC_MARKER, JSON.stringify({ files: {} }), 'utf8');
+  }
+  return { dirCreated, markerExisted };
+}
+
+function restoreRepoSyncMarker(state) {
+  if (!state || state.markerExisted) return;
+  try {
+    fs.rmSync(REPO_SYNC_MARKER, { force: true });
+  } catch {}
+  if (state.dirCreated) {
+    try {
+      fs.rmdirSync(REPO_MEMOREAL_DIR);
+    } catch {}
+  }
+}
+
 describe('Cross-OS & 17-Harness End-to-End Suite', () => {
+  let repoSyncMarkerState = null;
+
+  before(() => {
+    repoSyncMarkerState = seedRepoSyncMarker();
+  });
+
+  after(() => {
+    restoreRepoSyncMarker(repoSyncMarkerState);
+  });
+
   it('1. Simulated Windows (win32) End-to-End Flow', async () => {
     const winHome = fs.mkdtempSync(path.join(os.tmpdir(), 'memoreal-win-home-'));
     const appData = path.join(winHome, 'AppData', 'Roaming');

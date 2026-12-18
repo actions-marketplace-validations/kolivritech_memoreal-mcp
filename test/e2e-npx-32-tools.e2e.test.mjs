@@ -15,6 +15,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PKG_ROOT = path.resolve(__dirname, '..');
 const SERVER_PATH = path.join(PKG_ROOT, 'src', 'server.mjs');
+const pkgVersion = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 function createStdioMcpClient(envOverrides = {}, cwdOverride = PKG_ROOT) {
   const child = cp.spawn(process.execPath, [SERVER_PATH], {
@@ -694,7 +695,7 @@ describe('End-to-End npx Onboarding, Auto-Hooks, Cold-Start Bootstrap, 32-Tool S
     }
   });
 
-  it('verifies stdio JSON-RPC initialize (1.1.3), tools/list (32 tools), bootstrap_project, Cloud forwarding + unindexed local fallback across all 16 code-intelligence tools, and CI validation', async () => {
+  it(`verifies stdio JSON-RPC initialize (${pkgVersion}), tools/list (32 tools), bootstrap_project, Cloud forwarding + unindexed local fallback across all 16 code-intelligence tools, and CI validation`, async () => {
     const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'memoreal-e2e-stdio-home-'));
     const tempRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'memoreal-e2e-stdio-repo-'));
 
@@ -720,7 +721,7 @@ describe('End-to-End npx Onboarding, Auto-Hooks, Cold-Start Bootstrap, 32-Tool S
 
         assert.equal(initRes.jsonrpc, '2.0');
         assert.equal(initRes.result.serverInfo.name, '@kolivri/memoreal-mcp');
-        assert.equal(initRes.result.serverInfo.version, '1.1.3');
+        assert.equal(initRes.result.serverInfo.version, pkgVersion);
         assert.equal(initRes.result.protocolVersion, '2024-11-05');
         assert.ok(initRes.result.instructions.includes('Memoreal Cloud'));
         assert.ok(initRes.result.instructions.includes('3-Click Interactive In-Chat Wizard'));
