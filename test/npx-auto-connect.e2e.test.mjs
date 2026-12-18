@@ -15,6 +15,8 @@ import {
 } from '../src/server.mjs';
 import { runCliSetupWizard } from '../src/wizard.mjs';
 
+const pkgVersion = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -175,7 +177,7 @@ describe('WS-4: End-to-end npx TTY wizard & unauthenticated stdio auto-pairing s
 
       if (req.method === 'GET' && req.url === '/v1/health') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ status: 'ok', version: '1.1.3' }));
+        res.end(JSON.stringify({ status: 'ok', version: pkgVersion }));
         return;
       }
 
@@ -449,7 +451,7 @@ describe('WS-4: End-to-end npx TTY wizard & unauthenticated stdio auto-pairing s
           capabilities: {},
         });
         assert.equal(initRes.result.serverInfo.name, '@kolivri/memoreal-mcp');
-        assert.equal(initRes.result.serverInfo.version, '1.1.3');
+        assert.equal(initRes.result.serverInfo.version, pkgVersion);
 
         // Verify shouldAutoStartDevicePair gate holds
         assert.equal(
@@ -553,7 +555,7 @@ describe('WS-4: End-to-end npx TTY wizard & unauthenticated stdio auto-pairing s
         const encodeData = encodeRes.result.structuredContent;
         assert.equal(encodeData.success, true);
 
-        // Assert Cloud forwarding occurred with Bearer token and 1.1.3 version header
+        // Assert Cloud forwarding occurred with Bearer token and package.json version header
         const encodeMcpReq = mockState.mcpRequests.find(
           (r) => r.body?.params?.name === 'encode_memory'
         );
@@ -565,8 +567,8 @@ describe('WS-4: End-to-end npx TTY wizard & unauthenticated stdio auto-pairing s
         );
         assert.equal(
           encodeMcpReq.headers['x-memoreal-client-version'],
-          '1.1.3',
-          'Must send x-memoreal-client-version: 1.1.3'
+          pkgVersion,
+          `Must send x-memoreal-client-version: ${pkgVersion}`
         );
       } finally {
         await client.close();
