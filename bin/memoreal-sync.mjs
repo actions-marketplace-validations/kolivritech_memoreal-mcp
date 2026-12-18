@@ -328,7 +328,11 @@ async function main() {
       console.error(`Failed to encode ${path.relative(absPath, file)}: ${err.message}`)
     }
   }
-  writeSyncState(absPath, { files: hashes })
+  if (failed === 0) {
+    writeSyncState(absPath, { files: hashes })
+  } else {
+    console.error(`Marker NOT written — ${failed} encode failure(s); the next sync will retry`)
+  }
   console.log(`Indexing complete: Files scanned: ${files.length}, Files encoded: ${encoded}, Failed: ${failed}, API URL: ${args.apiUrl ?? ""}`)
 }
 
