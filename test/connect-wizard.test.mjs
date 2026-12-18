@@ -813,12 +813,17 @@ describe('End-to-End Connect Wizard, Hot-Reload, CLI & Quiet-Hooks Suite', () =>
       assert.ok(ONBOARDING_WIZARD_PROMPT.includes('tool: "opencode"'));
       assert.ok(ONBOARDING_WIZARD_PROMPT.includes('client_name: "OpenCode"'));
 
-      // 3. hooks/hooks.json exists and contains 3-Click Wizard SessionStart
+      // 3. hooks/hooks.json SessionStart wires the node runner with the session-start marker token,
+      // and the wizard content lives in bin/memoreal-hook.mjs's WIZARD_PROMPT
       const hooksJsonPath = path.join(PKG_ROOT, 'hooks', 'hooks.json');
       assert.ok(fs.existsSync(hooksJsonPath));
-      const hooksJsonContent = fs.readFileSync(hooksJsonPath, 'utf8');
-      assert.match(hooksJsonContent, /3-Click Interactive In-Chat Wizard/);
-      assert.match(hooksJsonContent, /AskUserQuestion/);
+      const hooksJsonParsed = JSON.parse(fs.readFileSync(hooksJsonPath, 'utf8'));
+      const sessionStartCommand = hooksJsonParsed.hooks.SessionStart[0].hooks[0].command;
+      assert.match(sessionStartCommand, /memoreal-hook\.mjs/);
+      assert.match(sessionStartCommand, /\[memoreal-session-start\]/);
+      const hookScriptContent = fs.readFileSync(path.join(PKG_ROOT, 'bin', 'memoreal-hook.mjs'), 'utf8');
+      assert.match(hookScriptContent, /3-Click Interactive In-Chat Wizard/);
+      assert.match(hookScriptContent, /AskUserQuestion/);
 
       function getAllFilesRecursive(dir) {
         const entries = fs.readdirSync(dir, { withFileTypes: true });

@@ -37,6 +37,8 @@ import {
 } from "../opencode/memoria-hooks.js"
 import memoriaDefault from "../opencode/memoria-hooks.js"
 
+const pkgVersion = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version
+
 describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard", () => {
   let tempHome
   let originalEnv
@@ -63,6 +65,11 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
     }
     if (fs.existsSync(path.resolve("bin/memoreal-ns.mjs"))) {
       fs.copyFileSync(path.resolve("bin/memoreal-ns.mjs"), path.join(binDir, "memoreal-ns.mjs"))
+    }
+    for (const name of ["memoreal-hook.mjs", "memoreal-sync-contract.mjs"]) {
+      if (fs.existsSync(path.resolve("bin", name))) {
+        fs.copyFileSync(path.resolve("bin", name), path.join(binDir, name))
+      }
     }
   })
 
@@ -594,7 +601,7 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
       assert.match(editRes.stdout, new RegExp(`\\(namespace: ${expectedNs}\\)`))
     })
 
-    test("ALL 10 hooks: fallback NS matches PWD (stripping worktrees) with zero stderr when registered without bin/memoreal-ns", () => {
+    test("ALL 10 hooks: fallback NS matches PWD (stripping worktrees) with zero stderr when registered without bin/memoreal-ns", async () => {
       let p = process.cwd()
       p = p.replace(/\/\.worktrees\/.*$/, "").replace(/\/\.claude\/worktrees\/.*$/, "").replace(/\/\.opencode\/worktrees\/.*$/, "")
       const expectedNs = p.replace(/\//g, "-")
@@ -602,6 +609,15 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
 
       const emptyHome = fs.mkdtempSync(path.join(os.tmpdir(), "memoreal-no-ns-"))
       try {
+        // The node SessionStart runner statically imports memoreal-ns.mjs and memoreal-sync-contract.mjs,
+        // so the trio must be staged even in the otherwise-empty home.
+        const emptyBinDir = path.join(emptyHome, ".memoreal", "bin")
+        fs.mkdirSync(emptyBinDir, { recursive: true })
+        for (const name of ["memoreal-hook.mjs", "memoreal-ns.mjs", "memoreal-sync-contract.mjs"]) {
+          fs.copyFileSync(path.resolve("bin", name), path.join(emptyBinDir, name))
+        }
+        const { resolveProjectNamespaceInfo } = await import("../bin/memoreal-ns.mjs")
+        const nodeNs = resolveProjectNamespaceInfo(process.cwd()).namespace
         const validEnv = {
           ...process.env,
           MEMOREAL_HOME: emptyHome,
@@ -609,14 +625,16 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
           MEMOREAL_API_URL: "http://127.0.0.1:1",
         }
 
-      // 1. SessionStart
+      // 1. SessionStart — the node runner resolves the namespace through bin/memoreal-ns.mjs
+      // (manifest-first) instead of the bash path fallback, so assert against the resolved namespace.
       const startRes = cp.spawnSync("sh", ["-c", hooksData.hooks.SessionStart[0].hooks[0].command], {
         env: validEnv,
         encoding: "utf8",
       })
       assert.equal(startRes.status, 0)
       assert.equal(startRes.stderr, "")
-      assert.match(startRes.stdout, new RegExp(`namespace[=:\\s"]+${expectedNs}`))
+      const escapedNodeNs = nodeNs.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      assert.match(startRes.stdout, new RegExp(`namespace[=:\\s"]+${escapedNodeNs}`))
 
       // 2. PreCompact
       const preCompactRes = cp.spawnSync("sh", ["-c", hooksData.hooks.PreCompact[0].hooks[0].command], {
@@ -1743,7 +1761,7 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
       }
     })
 
-    test("hooks.json SessionStart: sends X-Memoreal-Client-Version: 1.1.3 header", async () => {
+    test("hooks.json SessionStart: sends X-Memoreal-Client-Version header matching package.json", async () => {
       let recordedHeaders = null
       const server = http.createServer((req, res) => {
         if (req.url === "/v1/health") {
@@ -1789,12 +1807,81 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
         assert.equal(res.status, 0)
         assert.equal(res.stderr, "")
         assert.ok(recordedHeaders, "Server should have received POST /v1/memories/context")
-        assert.equal(recordedHeaders["x-memoreal-client-version"], "1.1.3")
+        assert.equal(recordedHeaders["x-memoreal-client-version"], pkgVersion)
       } finally {
         if (typeof server.closeAllConnections === "function") {
           server.closeAllConnections()
         }
         await new Promise((resolve) => server.close(resolve))
+      }
+    })
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+    function writeFakeSyncScript() {
+      fs.writeFileSync(
+        path.join(tempHome, ".memoreal", "bin", "memoreal-sync.mjs"),
+        "import fs from 'node:fs';\nfs.writeFileSync(process.env.MEMOREAL_TEST_SENTINEL, 'spawned ' + process.argv.slice(2).join(' '));\n"
+      )
+    }
+
+    test("SessionStart spawns a credentialed full sync when the sync-state marker is absent", async () => {
+      writeFakeSyncScript()
+      const proj = fs.mkdtempSync(path.join(os.tmpdir(), "memoreal-proj-"))
+      const sentinel = path.join(proj, "sentinel.txt")
+      try {
+        const res = cp.spawnSync(process.execPath, [path.join(tempHome, ".memoreal", "bin", "memoreal-hook.mjs"), "SessionStart"], {
+          env: {
+            ...process.env,
+            MEMOREAL_HOME: tempHome,
+            MEMOREAL_API_KEY: "mem_dev_valid123",
+            MEMOREAL_API_URL: "http://127.0.0.1:9",
+            MEMOREAL_TEST_SENTINEL: sentinel,
+          },
+          cwd: proj,
+          encoding: "utf8",
+        })
+        assert.equal(res.status, 0)
+        assert.equal(res.stderr, "")
+        assert.match(res.stdout, /\[memoreal-session-start\]/)
+
+        const deadline = Date.now() + 3000
+        while (!fs.existsSync(sentinel) && Date.now() < deadline) {
+          await sleep(100)
+        }
+        assert.ok(fs.existsSync(sentinel), "the detached full sync must spawn when .memoreal/sync-state.json is absent")
+        const recorded = fs.readFileSync(sentinel, "utf8")
+        assert.match(recorded, /--api-url/)
+        assert.ok(recorded.includes("http://127.0.0.1:9"), `the spawned argv must carry the resolved --api-url, got: ${recorded}`)
+        assert.match(recorded, /--api-key/)
+      } finally {
+        fs.rmSync(proj, { recursive: true, force: true })
+      }
+    })
+
+    test("SessionStart does not spawn a full sync when the sync-state marker is present", async () => {
+      writeFakeSyncScript()
+      const proj = fs.mkdtempSync(path.join(os.tmpdir(), "memoreal-proj-"))
+      const sentinel = path.join(proj, "sentinel.txt")
+      try {
+        fs.mkdirSync(path.join(proj, ".memoreal"), { recursive: true })
+        fs.writeFileSync(path.join(proj, ".memoreal", "sync-state.json"), '{"files":{}}')
+        const res = cp.spawnSync(process.execPath, [path.join(tempHome, ".memoreal", "bin", "memoreal-hook.mjs"), "SessionStart"], {
+          env: {
+            ...process.env,
+            MEMOREAL_HOME: tempHome,
+            MEMOREAL_API_KEY: "mem_dev_valid123",
+            MEMOREAL_API_URL: "http://127.0.0.1:9",
+            MEMOREAL_TEST_SENTINEL: sentinel,
+          },
+          cwd: proj,
+          encoding: "utf8",
+        })
+        assert.equal(res.status, 0)
+        await sleep(1500)
+        assert.equal(fs.existsSync(sentinel), false, "a present sync-state.json marker must suppress the full-sync spawn")
+      } finally {
+        fs.rmSync(proj, { recursive: true, force: true })
       }
     })
 

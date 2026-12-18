@@ -17,6 +17,7 @@ describe("End-to-End Unified Single-Source-of-Truth Parity Suite", () => {
   let inRepoMemoreal
   let inRepoMemoria
   let tempBaseDir
+  let stagedBinHome
   let mockServer
   let mockServerUrl
   let healthStatus = 200
@@ -24,6 +25,12 @@ describe("End-to-End Unified Single-Source-of-Truth Parity Suite", () => {
 
   before(async () => {
     tempBaseDir = fs.mkdtempSync(path.join(os.tmpdir(), "memoreal-e2e-parity-"))
+    stagedBinHome = fs.mkdtempSync(path.join(os.tmpdir(), "memoreal-e2e-nodebin-"))
+    const stagedBinDir = path.join(stagedBinHome, ".memoreal", "bin")
+    fs.mkdirSync(stagedBinDir, { recursive: true })
+    for (const name of ["memoreal-hook.mjs", "memoreal-ns.mjs", "memoreal-sync-contract.mjs"]) {
+      fs.copyFileSync(path.join(repoRoot, "bin", name), path.join(stagedBinDir, name))
+    }
     inRepoMemoreal = await import(pathToFileURL(path.join(repoRoot, "opencode/memoreal-hooks.js")).href)
     inRepoMemoria = await import(pathToFileURL(path.join(repoRoot, "opencode/memoria-hooks.js")).href)
 
@@ -54,6 +61,11 @@ describe("End-to-End Unified Single-Source-of-Truth Parity Suite", () => {
     if (tempBaseDir && fs.existsSync(tempBaseDir)) {
       try {
         fs.rmSync(tempBaseDir, { recursive: true, force: true })
+      } catch {}
+    }
+    if (stagedBinHome && fs.existsSync(stagedBinHome)) {
+      try {
+        fs.rmSync(stagedBinHome, { recursive: true, force: true })
       } catch {}
     }
   })
@@ -237,7 +249,7 @@ describe("End-to-End Unified Single-Source-of-Truth Parity Suite", () => {
     const testEnv = {
       ...process.env,
       HOME: fakeHome,
-      MEMOREAL_HOME: path.join(fakeHome, ".memoreal"),
+      MEMOREAL_HOME: stagedBinHome,
       MEMORIA_HOME: path.join(fakeHome, ".memoria"),
       MEMOREAL_API_URL: mockServerUrl,
       MEMORIA_API_URL: mockServerUrl,
@@ -326,6 +338,7 @@ describe("End-to-End Unified Single-Source-of-Truth Parity Suite", () => {
       MEMOREAL_FORCE_UNREGISTERED: "1",
       MEMORIA_FORCE_UNREGISTERED: "1",
       MEMOREAL_API_KEY: "valid_but_force_unregistered_key",
+      MEMOREAL_HOME: stagedBinHome,
     }
 
     const sessionStartCmd = hooksJson.hooks.SessionStart[0].hooks[0].command
