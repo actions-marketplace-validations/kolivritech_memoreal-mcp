@@ -634,8 +634,8 @@ let package = Package(
 
     assert.ok(capturedHeaders, "context request was received")
     assert.equal(capturedHeaders["x-memoreal-code-project"], "1")
-    assert.equal(capturedHeaders["x-memoreal-client-version"], "1.1.2")
-    assert.equal(capturedHeaders["user-agent"], "@kolivri/memoreal-mcp/1.1.2")
+    assert.equal(capturedHeaders["x-memoreal-client-version"], "1.1.3")
+    assert.equal(capturedHeaders["user-agent"], "@kolivri/memoreal-mcp/1.1.3")
     const expectedLegacy = resolveProjectNamespaceInfo(mockRepoDir).legacyNamespace
     assert.equal(capturedHeaders["x-memoreal-legacy-namespace"], expectedLegacy)
     assert.equal(capturedBody?.namespace, "hook-test-app")

@@ -175,7 +175,7 @@ describe('WS-4: End-to-end npx TTY wizard & unauthenticated stdio auto-pairing s
 
       if (req.method === 'GET' && req.url === '/v1/health') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ status: 'ok', version: '1.1.2' }));
+        res.end(JSON.stringify({ status: 'ok', version: '1.1.3' }));
         return;
       }
 
@@ -449,7 +449,7 @@ describe('WS-4: End-to-end npx TTY wizard & unauthenticated stdio auto-pairing s
           capabilities: {},
         });
         assert.equal(initRes.result.serverInfo.name, '@kolivri/memoreal-mcp');
-        assert.equal(initRes.result.serverInfo.version, '1.1.2');
+        assert.equal(initRes.result.serverInfo.version, '1.1.3');
 
         // Verify shouldAutoStartDevicePair gate holds
         assert.equal(
@@ -553,7 +553,7 @@ describe('WS-4: End-to-end npx TTY wizard & unauthenticated stdio auto-pairing s
         const encodeData = encodeRes.result.structuredContent;
         assert.equal(encodeData.success, true);
 
-        // Assert Cloud forwarding occurred with Bearer token and 1.1.2 version header
+        // Assert Cloud forwarding occurred with Bearer token and 1.1.3 version header
         const encodeMcpReq = mockState.mcpRequests.find(
           (r) => r.body?.params?.name === 'encode_memory'
         );
@@ -565,8 +565,8 @@ describe('WS-4: End-to-end npx TTY wizard & unauthenticated stdio auto-pairing s
         );
         assert.equal(
           encodeMcpReq.headers['x-memoreal-client-version'],
-          '1.1.2',
-          'Must send x-memoreal-client-version: 1.1.2'
+          '1.1.3',
+          'Must send x-memoreal-client-version: 1.1.3'
         );
       } finally {
         await client.close();
