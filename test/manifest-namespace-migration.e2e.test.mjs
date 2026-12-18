@@ -887,7 +887,7 @@ describe('End-to-End Old-Memory Namespace Rename Migration & 32-Ecosystem Suite'
       const mcpRequests = mockCloud.requestLog.slice(initialReqCount);
       const callReq = mcpRequests.find((r) => r.body?.params?.name === 'build_context');
       assert.ok(callReq, 'Must have recorded build_context request');
-      assert.equal(callReq.headers['x-memoreal-client-version'], '1.1.2');
+      assert.equal(callReq.headers['x-memoreal-client-version'], '1.1.3');
       assert.equal(callReq.headers['x-memoreal-code-project'], '1');
       assert.equal(callReq.headers['x-memoreal-legacy-namespace'], rootLegacyNs);
       assert.equal(callReq.headers['x-memoreal-namespace'], 'kolivri-dsp-engine');
