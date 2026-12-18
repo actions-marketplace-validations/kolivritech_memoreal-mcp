@@ -12,6 +12,7 @@ import { MCP_TOOLS, MCP_RESOURCES, MCP_PROMPTS } from '../src/schemas.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_PATH = path.resolve(__dirname, '../src/server.mjs');
 const PKG_ROOT = path.resolve(__dirname, '..');
+const pkgVersion = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 function createStdioMcpClient(envOverrides = {}, executablePath = SERVER_PATH, useExecDirect = false, cwdOverride = PKG_ROOT) {
   const cmd = useExecDirect ? executablePath : process.execPath;
@@ -533,7 +534,7 @@ describe('@kolivri/memoreal-mcp stdio Cloud Connector suite', () => {
     assert.equal(hRes, helpRes);
 
     const versionRes = execFileSync(process.execPath, [SERVER_PATH, '--version'], { encoding: 'utf8' }).trim();
-    assert.equal(versionRes, '1.1.3');
+    assert.equal(versionRes, pkgVersion);
   });
 
   it('resolves both memoreal-* and legacy memoria-* prompts', async () => {
@@ -670,8 +671,8 @@ describe('@kolivri/memoreal-mcp stdio Cloud Connector suite', () => {
       assert.equal(res1.arguments.namespace, 'rust-voice-core');
 
       const lastH1 = receivedHeaders[receivedHeaders.length - 1];
-      assert.equal(lastH1['x-memoreal-client-version'], '1.1.3');
-      assert.equal(lastH1['user-agent'], '@kolivri/memoreal-mcp/1.1.3');
+      assert.equal(lastH1['x-memoreal-client-version'], pkgVersion);
+      assert.equal(lastH1['user-agent'], `@kolivri/memoreal-mcp/${pkgVersion}`);
       assert.equal(lastH1['x-memoreal-code-project'], '1');
       assert.equal(lastH1['x-memoreal-legacy-namespace'], deriveNamespaceCrossOs(tempProj));
       assert.equal(lastH1['x-memoreal-namespace'], 'rust-voice-core');
@@ -708,7 +709,7 @@ describe('@kolivri/memoreal-mcp stdio Cloud Connector suite', () => {
       assert.equal(res4.ok, true);
       assert.equal(res4.arguments.namespace, 'custom-tenant-ns');
       const lastH4 = receivedHeaders[receivedHeaders.length - 1];
-      assert.equal(lastH4['x-memoreal-client-version'], '1.1.3');
+      assert.equal(lastH4['x-memoreal-client-version'], pkgVersion);
       assert.equal(lastH4['x-memoreal-legacy-namespace'], undefined);
       assert.equal(lastH4['x-memoreal-code-project'], undefined);
     } finally {
@@ -752,7 +753,7 @@ describe('@kolivri/memoreal-mcp stdio Cloud Connector suite', () => {
       assert.equal(call1.result.structuredContent.arguments.namespace, 'python-stdio-app');
 
       const h1 = receivedHeaders[receivedHeaders.length - 1];
-      assert.equal(h1['x-memoreal-client-version'], '1.1.3');
+      assert.equal(h1['x-memoreal-client-version'], pkgVersion);
       assert.equal(h1['x-memoreal-code-project'], '1');
       assert.equal(h1['x-memoreal-legacy-namespace'], deriveNamespaceCrossOs(tempCwd));
       assert.equal(h1['x-memoreal-namespace'], 'python-stdio-app');
@@ -813,7 +814,7 @@ describe('@kolivri/memoreal-mcp stdio Cloud Connector suite', () => {
         (h) => h['x-memoreal-legacy-namespace'] !== undefined
       );
       assert.ok(importReq1, 'Must send migration headers on /v1/memories/import');
-      assert.equal(importReq1['x-memoreal-client-version'], '1.1.3');
+      assert.equal(importReq1['x-memoreal-client-version'], pkgVersion);
       assert.equal(importReq1['x-memoreal-code-project'], '1');
       assert.equal(
         importReq1['x-memoreal-legacy-namespace'],
