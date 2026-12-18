@@ -100,8 +100,11 @@ function applyHooksHeaders(text, target) {
 
 function applyTestLiterals(text, oldVersion, target) {
   if (typeof oldVersion !== 'string' || oldVersion === target) return { text, count: 0 };
-  const count = text.split(oldVersion).length - 1;
-  return { text: text.split(oldVersion).join(target), count };
+  // Boundary guards stop '1.1.2' from corrupting adjacent literals like '1.1.20', '11.1.2', or '1.1.2-rc1'.
+  const escaped = oldVersion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const boundary = new RegExp(`(?<![\\d.\\-])${escaped}(?![\\d.\\-])`, 'g');
+  const count = (text.match(boundary) || []).length;
+  return { text: text.replace(boundary, target), count };
 }
 
 function checkJsonFile(rootAbs, rel, target, deviations, notes) {
@@ -216,6 +219,7 @@ export function bumpVersion({ root, target = null, dryRun = false, check = false
 
   const changes = [];
   const skipped = [];
+  const planned = [];
   const apply = (rel, fn) => {
     const text = readText(rootAbs, rel);
     if (text === null) {
@@ -225,7 +229,7 @@ export function bumpVersion({ root, target = null, dryRun = false, check = false
     const { text: out, count } = fn(text);
     if (count > 0) {
       changes.push({ file: rel, count });
-      if (!dryRun) fs.writeFileSync(path.join(rootAbs, rel), out);
+      planned.push({ rel, out });
     }
   };
 
@@ -242,6 +246,15 @@ export function bumpVersion({ root, target = null, dryRun = false, check = false
 
   for (const rel of TEST_LITERAL_FILES) {
     apply(rel, (text) => applyTestLiterals(text, oldVersion, target));
+  }
+
+  // Phase 1 above validates every anchor and computes every output in memory; only now,
+  // with nothing left that can throw, does phase 2 touch disk — otherwise a mid-inventory
+  // failure would leave a partially bumped repo whose package.json poisons the retry's oldVersion.
+  if (!dryRun) {
+    for (const { rel, out } of planned) {
+      fs.writeFileSync(path.join(rootAbs, rel), out);
+    }
   }
 
   const totalReplacements = changes.reduce((sum, c) => sum + c.count, 0);

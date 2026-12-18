@@ -398,6 +398,63 @@ test('package.json is the source of truth under three-way drift', (t) => {
   }
 });
 
+test('anchor failure aborts before any write and retry is not poisoned', (t) => {
+  const root = createFixture(t);
+  const serverRel = 'src/server.mjs';
+  const serverPath = join(root, serverRel);
+  writeFileSync(serverPath, `const PACKAGE_VERSION = 'not-an-iife';\n`);
+
+  const before = snapshot(root);
+  assert.throws(
+    () => bumpVersion({ root, target: TARGET }),
+    (err) => /PACKAGE_VERSION IIFE anchor not found/.test(err.message),
+  );
+  const afterFailure = snapshot(root);
+  assert.deepEqual([...afterFailure], [...before], 'no file may be written when an anchor fails mid-inventory');
+  assert.equal(read(root, 'package.json').includes('"version": "1.1.2"'), true, 'package.json must stay untouched');
+  assert.equal(read(root, 'test/bootstrap.test.mjs').includes('1.1.2'), true, 'test literals must stay untouched');
+
+  writeFileSync(serverPath, FIXTURE_FILES[serverRel]);
+  const retry = bumpVersion({ root, target: TARGET });
+  assert.equal(retry.oldVersion, '1.1.2', 'old version must still come from the unbumped package.json');
+  assert.ok(read(root, 'package.json').includes(`"version": "${TARGET}"`));
+  for (const rel of TEST_FILES) {
+    const text = read(root, rel);
+    assert.equal(text.includes('1.1.2'), false, `${rel} stale literal must be replaced on retry`);
+    assert.ok(text.includes(TARGET), `${rel} should read the target after retry`);
+  }
+});
+
+test('test-literal replacement respects version boundaries', (t) => {
+  const root = createFixture(t);
+  const rel = 'test/bootstrap.test.mjs';
+  writeFileSync(
+    join(root, rel),
+    `import test from 'node:test'\n` +
+      `test('boundary cases', () => {\n` +
+      `  assert.equal(ua, 'memoreal-mcp/1.1.2')\n` +
+      `  assert.equal(standalone, '1.1.2')\n` +
+      `  assert.equal(patch, '1.1.20')\n` +
+      `  assert.equal(other, '11.1.2')\n` +
+      `  assert.equal(rc, '1.1.2-rc1')\n` +
+      `  assert.equal(deep, '0.1.1.2')\n` +
+      `})\n`,
+  );
+
+  const result = bumpVersion({ root, target: TARGET });
+  const changed = result.changes.find((c) => c.file === rel);
+  assert.equal(changed.count, 2, 'only the two standalone 1.1.2 occurrences may match');
+
+  const out = read(root, rel);
+  assert.ok(out.includes(`'memoreal-mcp/${TARGET}'`), 'user-agent form must be replaced');
+  assert.ok(out.includes(`'${TARGET}'`), 'quoted standalone form must be replaced');
+  assert.ok(out.includes("'1.1.20'"), 'decoy 1.1.20 must survive');
+  assert.ok(out.includes("'11.1.2'"), 'decoy 11.1.2 must survive');
+  assert.ok(out.includes("'1.1.2-rc1'"), 'decoy 1.1.2-rc1 must survive');
+  assert.ok(out.includes("'0.1.1.2'"), 'decoy 0.1.1.2 must survive');
+  assert.equal(out.includes("'1.1.2'"), false, 'stale standalone literal must be gone');
+});
+
 test('missing optional files are skipped; missing package.json is fatal', (t) => {
   const root = createFixture(t);
   rmSync(join(root, 'gemini-extension.json'));

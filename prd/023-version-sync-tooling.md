@@ -178,3 +178,12 @@ Assertions (bump fixture root to `9.9.9` via the script's programmatic API or ch
 - Test literals stay hardcoded (script updates them atomically) — the dynamic-assertion follow-up remains open by user choice.
 - The curated list is manual: a NEW version-bearing file added later is not auto-covered; `--check` covers only curated locations. Mitigation: the inventory is small, stable, and documented here; a future CI job could grep for drift beyond the list.
 - Bumping `package.json` to 1.1.3 declares the next release version in the repo; publishing (`npm publish`) remains a separate manual step.
+
+## Implementation Results (appended 2026-12-18 per design-log methodology)
+
+- WS-0 complete: `bin/bump-version.mjs` + `test/bump-version.test.mjs` (10 fixture tests, green on first run; independently re-verified by the orchestrator).
+- Applied: `node bin/bump-version.mjs 1.1.3` → 44 replacements across 16 files (the dry-run preview matched the orchestrator's independent grep inventory 1:1 before any writes); `--check` exits 0 ("OK: all curated locations at 1.1.3"). `manifest.json`, `.claude-plugin/plugin.json`, and `bin/memoreal-ns.mjs` were already at 1.1.3 (idempotent no-ops). Never-touch set confirmed unchanged (SECURITY.md, .github/workflows/ci.yml, README.md, prd/** history, gate literals '1.0.4'/'1.1.0').
+- `npm test`: 542/542 (was 530/532 — both pre-existing version failures fixed; no assertion weakening).
+- Critic gate: VERDICT ACCEPTABLE. One CONCERN (sequential non-atomic writes → partial-bump and retry-poisoning risk) + two NITPICKs (split/join substring hazard; absolute worktreePath in this doc). Remediation dispatched as a WS-0 worker follow-up: two-phase compute-then-write + boundary-aware literal replacement (blocking `[\d.-]` adjacency on both sides).
+- Deviation note (absolute worktreePath — deliberately kept, not reverted): the gate resolves `manifest.worktreePath` against the OpenCode server process cwd at lease-check time (prd-gate `isPathCoveredByLease`). The relative path broke the first WS-0 dispatch with LEASE VIOLATION + DISCOVERY BLOCKED on read-only-context reads after OpenCode restarted from a different launch directory (2026-12-18). Absolute is cwd-independent; the validator only requires a non-empty string (manifest-parser.js L1882-1884).
+- Commits on `feat/append-only-session-injection`: b728a63 (append-only, PRD 022) / f8470ed (this plan) / 34bbf8d (version sync + tooling).
