@@ -355,12 +355,20 @@ export const MemorealHooksPlugin = async ({ directory, client } = {}) => {
       const sessionID = input?.sessionID
       if (await checkChild(sessionID) || !sessionID) return
       const msg = (output?.parts || []).filter((p) => p?.type === "text" && typeof p.text === "string").map((p) => p.text).join(" ").toLowerCase()
-      pendingCorrectionBySession.set(sessionID, Boolean(msg && CORRECTION_PATTERNS.some((pat) => msg.includes(pat))))
+      const isCorrection = Boolean(msg && CORRECTION_PATTERNS.some((pat) => msg.includes(pat)))
+      pendingCorrectionBySession.set(sessionID, isCorrection)
+      if (isSecondaryHookSilenced()) return
+      const stopKey = `${sessionID}:stop`
+      const stopCtx = sessionStartContextCache.get(stopKey)
+      if (stopCtx && Array.isArray(output?.parts)) {
+        output.parts.push({ type: "text", text: stopCtx })
+        sessionStartContextCache.delete(stopKey)
+      }
+      if (isCorrection && Array.isArray(output?.parts)) output.parts.push({ type: "text", text: CORRECTION_PROMPT(deriveNamespace(directory)) })
     },
     "experimental.chat.system.transform": async (input, output) => {
       const sessionID = input?.sessionID || "default"
       if (await checkChild(input?.sessionID)) return
-      const ns = deriveNamespace(directory)
       const cfg = resolveCloudConfig()
       const currentKey = cfg.apiKey || ""
       const cacheKey = `${sessionID}:${currentKey}:${cfg.localOnly ? 1 : 0}`
@@ -373,15 +381,6 @@ export const MemorealHooksPlugin = async ({ directory, client } = {}) => {
       if (startCtx && Array.isArray(output?.system)) {
         output.system.push(startCtx)
         if (startCtx === ONBOARDING_WIZARD_PROMPT || startCtx.includes("[memoreal-setup-wizard]")) sessionStartContextCache.set(cacheKey, "")
-      }
-      if (!isSecondaryHookSilenced()) {
-        const stopKey = `${sessionID}:stop`
-        const stopCtx = sessionStartContextCache.get(stopKey)
-        if (stopCtx && Array.isArray(output?.system)) {
-          output.system.push(stopCtx)
-          sessionStartContextCache.delete(stopKey)
-        }
-        if (pendingCorrectionBySession.get(sessionID) && Array.isArray(output?.system)) output.system.push(CORRECTION_PROMPT(ns))
       }
     },
     "tool.execute.after": async (input, output) => {
@@ -429,7 +428,6 @@ export const setup = async (ctx) => {
   await ctx.session.hook("context", async (event) => {
     const sessionID = event?.sessionID || "default"
     if (await checkChild(event?.sessionID)) return
-    const ns = deriveNamespace(directory)
     const cfg = resolveCloudConfig()
     const currentKey = cfg.apiKey || ""
     const cacheKey = `${sessionID}:${currentKey}:${cfg.localOnly ? 1 : 0}`
@@ -442,15 +440,6 @@ export const setup = async (ctx) => {
     if (startCtx && Array.isArray(event?.system)) {
       event.system.push({ type: "text", text: startCtx })
       if (startCtx === ONBOARDING_WIZARD_PROMPT || startCtx.includes("[memoreal-setup-wizard]")) sessionStartContextCache.set(cacheKey, "")
-    }
-    if (!isSecondaryHookSilenced()) {
-      const stopKey = `${sessionID}:stop`
-      const stopCtx = sessionStartContextCache.get(stopKey)
-      if (stopCtx && Array.isArray(event?.system)) {
-        event.system.push({ type: "text", text: stopCtx })
-        sessionStartContextCache.delete(stopKey)
-      }
-      if (pendingCorrectionBySession.get(sessionID) && Array.isArray(event?.system)) event.system.push({ type: "text", text: CORRECTION_PROMPT(ns) })
     }
   })
 

@@ -263,7 +263,9 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
       await plugin.event({ event: { type: "session.idle", sessionID: "s1" } })
 
       // chat.message with correction does not produce correction output when unregistered
-      await plugin["chat.message"]({ sessionID: "s1" }, { parts: [{ type: "text", text: "no, that is wrong" }] })
+      const unregisteredParts = [{ type: "text", text: "no, that is wrong" }]
+      await plugin["chat.message"]({ sessionID: "s1" }, { parts: unregisteredParts })
+      assert.equal(unregisteredParts.length, 1, "Unregistered sessions must receive no appended delivery parts")
       const systemOutput = { system: [] }
       await plugin["experimental.chat.system.transform"]({ sessionID: "s1" }, systemOutput)
       // Only the one-time onboarding wizard prompt is injected, NO correction message!
@@ -960,7 +962,7 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
       const rootContextEvent = { sessionID: "ses_root", system: [] }
       await contextHook(rootContextEvent)
       const stopText = rootContextEvent.system.find((s) => s.text?.includes("[memoreal-session-end]"))
-      assert.ok(stopText, "session.execution.succeeded must cache stop summary for root session")
+      assert.equal(stopText, undefined, "message 0 must stay frozen: session-end summary must NOT be pushed into the context system block")
 
       // --- 2. CHILD SESSION via parentID (ses_child_parent) ---
       const childParentRead = { content: "child read" }
@@ -1089,7 +1091,14 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
       await plugin.event({ event: { type: "session.idle", sessionID: "ses_root" } })
       const rootTransform = { system: [] }
       await plugin["experimental.chat.system.transform"]({ sessionID: "ses_root" }, rootTransform)
-      assert.ok(rootTransform.system.some((s) => typeof s === "string" && s.includes("[memoreal-session-end]")))
+      assert.ok(!rootTransform.system.some((s) => typeof s === "string" && s.includes("[memoreal-session-end]")), "message 0 must stay frozen: session-end summary must NOT be pushed into the system block")
+      const rootMsgParts = [{ type: "text", text: "continue" }]
+      await plugin["chat.message"]({ sessionID: "ses_root" }, { parts: rootMsgParts })
+      assert.equal(rootMsgParts.length, 2, "chat.message must append exactly one trailing session-end part")
+      assert.match(rootMsgParts[1].text, /\[memoreal-session-end\]/)
+      const secondMsgParts = [{ type: "text", text: "continue" }]
+      await plugin["chat.message"]({ sessionID: "ses_root" }, { parts: secondMsgParts })
+      assert.equal(secondMsgParts.length, 1, "session-end stash must be consumed exactly once")
 
       // --- 2. CHILD SESSION (parentID) ---
       const childReadOutput = { output: "child output" }
@@ -1139,6 +1148,39 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
       )
       assert.equal(leafReadOutput.output, "leaf output")
       delete process.env.PRD_FLASH_LEAF_WORKER
+    })
+
+    test("V1 chat.message delivers CORRECTION_PROMPT as a trailing part and never into the system block", async () => {
+      process.env.MEMOREAL_API_KEY = "mem_dev_valid123"
+      const client = {
+        session: {
+          get: async ({ sessionID }) => ({ id: sessionID, parentID: null, agent: "default" }),
+        },
+      }
+      const plugin = await MemorealHooksPlugin({ directory: tempHome, client })
+      const parts = [{ type: "text", text: "actually, that's wrong" }]
+      await plugin["chat.message"]({ sessionID: "ses_corr" }, { parts })
+      assert.equal(parts.length, 2, "correction message must append exactly one trailing part")
+      assert.match(parts[1].text, /\[memoreal-correction\]/)
+      const systemOut = { system: [] }
+      await plugin["experimental.chat.system.transform"]({ sessionID: "ses_corr" }, systemOut)
+      assert.ok(!systemOut.system.some((s) => typeof s === "string" && s.includes("[memoreal-correction]")), "correction prompt must never enter the system block")
+    })
+
+    test("V1 chat.message suppresses delivery in child sessions", async () => {
+      process.env.MEMOREAL_API_KEY = "mem_dev_valid123"
+      const client = {
+        session: {
+          get: async ({ sessionID }) =>
+            sessionID === "ses_child_parent"
+              ? { id: sessionID, parentID: "ses_root", agent: "default" }
+              : { id: sessionID, parentID: null, agent: "default" },
+        },
+      }
+      const plugin = await MemorealHooksPlugin({ directory: tempHome, client })
+      const parts = [{ type: "text", text: "continue" }]
+      await plugin["chat.message"]({ sessionID: "ses_child_parent" }, { parts })
+      assert.equal(parts.length, 1, "child sessions must receive no delivery parts")
     })
   })
 
