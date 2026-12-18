@@ -194,4 +194,39 @@ describe("PRD 022: Append-only injection end-to-end flow", () => {
       "message 0 must stay frozen: V2 context hook must not push the correction prompt"
     )
   })
+
+  test("Scenario E: dual-stack single delivery — one session-start block per assembly, byte-frozen across turns", async () => {
+    process.env.MEMOREAL_API_KEY = "mem_dev_valid123"
+    const client = {
+      session: {
+        get: async ({ sessionID }) => ({ id: sessionID, parentID: null, agent: "default" }),
+      },
+    }
+    const plugin = await MemorealHooksPlugin({ directory: tempHome, client })
+    const reg = new Map()
+    await setup({
+      location: { directory: tempHome },
+      session: { get: client.session.get, hook: async (name, handler) => reg.set(`session.${name}`, handler) },
+      tool: { hook: async (name, handler) => reg.set(`tool.${name}`, handler) },
+      event: { subscribe: async function* () {} },
+    })
+    const contextHook = reg.get("session.context")
+    const count = (entries) => systemEntriesText(entries).split("[memoreal-session-start]").length - 1
+
+    const arr1 = []
+    await contextHook({ sessionID: "ses_dual_stack", system: arr1 })
+    await plugin["experimental.chat.system.transform"]({ sessionID: "ses_dual_stack" }, { system: arr1 })
+    assert.equal(count(arr1), 1, "exactly one session-start block per assembly")
+
+    const arr2 = []
+    await contextHook({ sessionID: "ses_dual_stack", system: arr2 })
+    await plugin["experimental.chat.system.transform"]({ sessionID: "ses_dual_stack" }, { system: arr2 })
+    assert.equal(count(arr2), 1)
+    assert.deepEqual(arr2, arr1, "message 0 must be byte-identical across turns")
+
+    const arr3 = []
+    await plugin["experimental.chat.system.transform"]({ sessionID: "ses_dual_stack_rev" }, { system: arr3 })
+    await contextHook({ sessionID: "ses_dual_stack_rev", system: arr3 })
+    assert.equal(count(arr3), 1, "reverse stack order also delivers exactly once")
+  })
 })
