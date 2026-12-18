@@ -209,7 +209,7 @@ describe('Claude Code Plugin Manifest (.claude-plugin/plugin.json)', () => {
     assert.ok(fs.existsSync(pluginJsonPath), '.claude-plugin/plugin.json must exist');
     const content = JSON.parse(fs.readFileSync(pluginJsonPath, 'utf-8'));
     assert.equal(content.name, 'memoreal');
-    assert.equal(content.version, '1.1.2');
+    assert.equal(content.version, '1.1.3');
     assert.ok(typeof content.description === 'string' && content.description.length > 20);
     assert.equal(content.author?.name, 'Kolivri');
     assert.equal(content.author?.url, 'https://memoreal.kolivri.com');
@@ -218,10 +218,10 @@ describe('Claude Code Plugin Manifest (.claude-plugin/plugin.json)', () => {
     const server = JSON.parse(fs.readFileSync(serverJsonPath, 'utf-8'));
     const manifest = JSON.parse(fs.readFileSync(manifestJsonPath, 'utf-8'));
 
-    assert.equal(pkg.version, '1.1.2', 'package.json version must be 1.1.2');
-    assert.equal(server.version, '1.1.2', 'server.json root version must be 1.1.2');
-    assert.equal(server.packages?.[0]?.version, '1.1.2', 'server.json packages[0].version must be 1.1.2');
-    assert.equal(manifest.version, '1.1.2', 'manifest.json version must be 1.1.2');
+    assert.equal(pkg.version, '1.1.3', 'package.json version must be 1.1.3');
+    assert.equal(server.version, '1.1.3', 'server.json root version must be 1.1.3');
+    assert.equal(server.packages?.[0]?.version, '1.1.3', 'server.json packages[0].version must be 1.1.3');
+    assert.equal(manifest.version, '1.1.3', 'manifest.json version must be 1.1.3');
 
     const apiKeyVar = server.packages?.[0]?.environmentVariables?.find((v) => v.name === 'MEMOREAL_API_KEY');
     assert.ok(apiKeyVar, 'server.json must declare MEMOREAL_API_KEY');

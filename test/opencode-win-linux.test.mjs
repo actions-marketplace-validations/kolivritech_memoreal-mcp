@@ -635,7 +635,7 @@ describe("WS-1: Windows Backslash & Linux XDG_CONFIG_HOME Support in OpenCode Ho
       assert.equal(notesInfo.namespace, derivePathNamespace(meetingNotes))
     })
 
-    test("fetchSessionStartContext sends X-Memoreal-Legacy-Namespace, X-Memoreal-Client-Version: 1.1.2, and User-Agent", async () => {
+    test("fetchSessionStartContext sends X-Memoreal-Legacy-Namespace, X-Memoreal-Client-Version: 1.1.3, and User-Agent", async () => {
       const codeRepoDir = makeTempDir("memoreal-code-fetch-")
       writeFileSync(
         join(codeRepoDir, "package.json"),
@@ -692,12 +692,12 @@ describe("WS-1: Windows Backslash & Linux XDG_CONFIG_HOME Support in OpenCode Ho
 
         // Health call assertions
         assert.ok(receivedHealthHeaders)
-        assert.equal(receivedHealthHeaders["x-memoreal-client-version"], "1.1.2")
+        assert.equal(receivedHealthHeaders["x-memoreal-client-version"], "1.1.3")
         assert.equal(receivedHealthHeaders["user-agent"], `@kolivri/memoreal-mcp/${MEMOREAL_CLIENT_VERSION}`)
 
         // Context call assertions
         assert.ok(receivedContextHeaders)
-        assert.equal(receivedContextHeaders["x-memoreal-client-version"], "1.1.2")
+        assert.equal(receivedContextHeaders["x-memoreal-client-version"], "1.1.3")
         assert.equal(receivedContextHeaders["user-agent"], `@kolivri/memoreal-mcp/${MEMOREAL_CLIENT_VERSION}`)
         assert.equal(receivedContextHeaders["x-memoreal-code-project"], "1")
         assert.equal(
@@ -767,7 +767,7 @@ describe("WS-1: Windows Backslash & Linux XDG_CONFIG_HOME Support in OpenCode Ho
         assert.match(out, new RegExp(`\\[memoreal-session-start\\] namespace=${expectedScratchNs}`))
 
         assert.ok(receivedContextHeaders)
-        assert.equal(receivedContextHeaders["x-memoreal-client-version"], "1.1.2")
+        assert.equal(receivedContextHeaders["x-memoreal-client-version"], "1.1.3")
         assert.equal(receivedContextHeaders["x-memoreal-legacy-namespace"], undefined)
         assert.equal(receivedContextHeaders["x-memoreal-code-project"], undefined)
 

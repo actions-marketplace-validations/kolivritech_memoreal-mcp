@@ -1,7 +1,7 @@
 # PRD 023 — Version sync tooling + complete the 1.1.3 release prep
 
 Today: 2026-12-18
-Status: **APPROVED FOR IMPLEMENTATION** — user decisions 2026-12-18: "Bump the 5 stale literals now" → escalated by discovery to "Bump everything to 1.1.3" + "add bump script".
+Status: **APPROVED FOR IMPLEMENTATION** — user decisions 2026-12-18: "Bump the 5 stale literals now" → escalated by discovery to "Bump everything to 1.1.3" + "add bump script". Re-validated 2026-12-18 after the OpenCode restart (gate in-memory state reset; this edit re-parses and re-arms the manifest).
 Component: new `bin/bump-version.mjs` tool + its fixture test suite. Applied by the orchestrator after review (`node bin/bump-version.mjs 1.1.3`), committed separately from the PRD 022 append-only work on this branch.
 
 ## Background
@@ -52,7 +52,7 @@ Version state lives in 20 locations across 19 files with no mechanical sync. Eve
 ```json
 {
   "prdId": "023-version-sync-tooling",
-  "worktreePath": ".worktrees/feat-append-only-session-injection",
+  "worktreePath": "/Users/stasarshanski/Projects/Kolivri/memoria-mcp/.worktrees/feat-append-only-session-injection",
   "openQuestions": 0,
   "integrationVerifyCmd": "npm test",
   "workstreams": [
