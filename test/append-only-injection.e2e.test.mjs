@@ -101,7 +101,7 @@ describe("PRD 022: Append-only injection end-to-end flow", () => {
     )
   })
 
-  test("Scenario C: child sessions and unregistered homes append nothing", async () => {
+  test("Scenario C: child sessions append nothing; unregistered homes receive exactly one wizard tail part and no system-block prompts", async () => {
     process.env.MEMOREAL_API_KEY = "mem_dev_valid123"
     const childClient = {
       session: {
@@ -123,11 +123,21 @@ describe("PRD 022: Append-only injection end-to-end flow", () => {
       const unregPlugin = await MemorealHooksPlugin({ directory: emptyHome })
       const unregParts = [{ type: "text", text: "actually, that's wrong" }]
       await unregPlugin["chat.message"]({ sessionID: "ses_unreg" }, { parts: unregParts })
-      assert.equal(unregParts.length, 1, "unregistered homes must receive no appended delivery parts")
+      assert.equal(unregParts.length, 2, "unregistered homes receive exactly one wizard part riding the chat.message tail (the onboarding channel is not a silenced secondary hook)")
+      assert.match(unregParts[1].text, /\[memoreal-setup-wizard\]/)
+
+      const unregParts2 = [{ type: "text", text: "again" }]
+      await unregPlugin["chat.message"]({ sessionID: "ses_unreg" }, { parts: unregParts2 })
+      assert.equal(unregParts2.length, 1, "the wizard tail must be delivered exactly once per session")
 
       const unregSys = { system: [] }
       await unregPlugin["experimental.chat.system.transform"]({ sessionID: "ses_unreg" }, unregSys)
       const unregSysText = systemEntriesText(unregSys.system)
+      assert.equal(
+        /\[memoreal-session-start\]/.test(unregSysText),
+        false,
+        "wizard must never enter the system block once consumed from the tail"
+      )
       assert.equal(
         /\[memoreal-session-end\]/.test(unregSysText),
         false,
@@ -145,10 +155,9 @@ describe("PRD 022: Append-only injection end-to-end flow", () => {
     }
   })
 
-  test("Scenario D: V2 context hook stays frozen after session.execution.succeeded and a correction prompt", async () => {
+  test("Scenario D: V2 context hook stays frozen after the append-only cleanup (no dead-state channels)", async () => {
     process.env.MEMOREAL_API_KEY = "mem_dev_valid123"
     const hooksRegistered = new Map()
-    const eventQueue = []
 
     const mockCtx = {
       location: { directory: tempHome },
@@ -164,46 +173,25 @@ describe("PRD 022: Append-only injection end-to-end flow", () => {
         },
       },
       event: {
-        subscribe: async function* ({ signal }) {
-          while (!signal?.aborted) {
-            if (eventQueue.length > 0) {
-              yield eventQueue.shift()
-            } else {
-              await new Promise((r) => setTimeout(r, 10))
-            }
-          }
-        },
+        subscribe: async function* () {},
       },
     }
 
-    const dispose = await setup(mockCtx)
-    try {
-      const promptHook = hooksRegistered.get("session.prompt")
-      const contextHook = hooksRegistered.get("session.context")
+    await setup(mockCtx)
+    const contextHook = hooksRegistered.get("session.context")
 
-      eventQueue.push({
-        type: "session.execution.succeeded",
-        data: { sessionID: "ses_v2" },
-      })
-      await new Promise((r) => setTimeout(r, 30))
-
-      await promptHook({ sessionID: "ses_v2", prompt: { text: "actually, that's wrong" } })
-
-      const ev = { sessionID: "ses_v2", system: [] }
-      await contextHook(ev)
-      const evText = systemEntriesText(ev.system)
-      assert.equal(
-        /\[memoreal-session-end\]/.test(evText),
-        false,
-        "message 0 must stay frozen: V2 context hook must not push the session-end summary"
-      )
-      assert.equal(
-        /\[memoreal-correction\]/.test(evText),
-        false,
-        "message 0 must stay frozen: V2 context hook must not push the correction prompt"
-      )
-    } finally {
-      dispose()
-    }
+    const ev = { sessionID: "ses_v2", system: [] }
+    await contextHook(ev)
+    const evText = systemEntriesText(ev.system)
+    assert.equal(
+      /\[memoreal-session-end\]/.test(evText),
+      false,
+      "message 0 must stay frozen: V2 context hook must not push the session-end summary"
+    )
+    assert.equal(
+      /\[memoreal-correction\]/.test(evText),
+      false,
+      "message 0 must stay frozen: V2 context hook must not push the correction prompt"
+    )
   })
 })

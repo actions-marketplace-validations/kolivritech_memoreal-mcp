@@ -906,14 +906,12 @@ describe('End-to-End Connect Wizard, Hot-Reload, CLI & Quiet-Hooks Suite', () =>
           tool: { hook: async () => {} },
           event: { subscribe: async function* () {} },
         };
-        const cleanup = await setup(mockCtx);
-        assert.equal(typeof cleanup, 'function');
+        await setup(mockCtx);
         assert.equal(contextHandlers.length, 1);
         const v2Event = { sessionID: 'test-session-v2-e2e', system: [] };
         await contextHandlers[0](v2Event);
         assert.equal(v2Event.system.length, 1);
         assert.equal(v2Event.system[0].text, ONBOARDING_WIZARD_PROMPT);
-        cleanup();
       } finally {
         if (savedLeafWorker !== undefined) {
           process.env.PRD_FLASH_LEAF_WORKER = savedLeafWorker;

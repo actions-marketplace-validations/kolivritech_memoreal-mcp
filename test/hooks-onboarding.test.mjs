@@ -265,12 +265,12 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
       // chat.message with correction does not produce correction output when unregistered
       const unregisteredParts = [{ type: "text", text: "no, that is wrong" }]
       await plugin["chat.message"]({ sessionID: "s1" }, { parts: unregisteredParts })
-      assert.equal(unregisteredParts.length, 1, "Unregistered sessions must receive no appended delivery parts")
+      assert.equal(unregisteredParts.length, 2, "Unregistered sessions receive only the onboarding wizard riding the chat.message tail — the onboarding channel is not a silenced secondary hook")
+      assert.match(unregisteredParts[1].text, /\[memoreal-setup-wizard\]/)
       const systemOutput = { system: [] }
       await plugin["experimental.chat.system.transform"]({ sessionID: "s1" }, systemOutput)
-      // Only the one-time onboarding wizard prompt is injected, NO correction message!
-      assert.equal(systemOutput.system.length, 1)
-      assert.equal(systemOutput.system[0], ONBOARDING_PROMPT_DIRECT)
+      // The wizard was consumed from the chat.message tail, so the system block stays free of session-start prompts
+      assert.equal(systemOutput.system.length, 0)
     })
 
     test("setup (V2) stays silent on tool execution, compaction, and stop when unregistered", async () => {
@@ -906,12 +906,11 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
         },
       }
 
-      const cleanup = await setup(mockCtx)
+      await setup(mockCtx)
 
       const toolHook = hooksRegistered.get("tool.execute.after")
       const compactionHook = hooksRegistered.get("session.compaction")
       const contextHook = hooksRegistered.get("session.context")
-      const promptHook = hooksRegistered.get("session.prompt")
 
       // --- 1. ROOT SESSION (ses_root) ---
       // Read tool on markdown
@@ -1035,8 +1034,6 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
       })
       assert.equal(envLeafRead.content, "leaf read", "Must suppress when PRD_FLASH_LEAF_WORKER=1")
       delete process.env.PRD_FLASH_LEAF_WORKER
-
-      cleanup()
     })
 
     test("v1 MemorealHooksPlugin executes in root session without ReferenceError and suppresses in child sessions", async () => {
@@ -2507,6 +2504,61 @@ describe("WS-3: Silent-When-Unregistered Hooks, Doctor Sync & Onboarding Wizard"
       const statusRes = await cloudController.handleConnectAccount({ action: "status" })
       assert.notEqual(statusRes.status, "already_connected")
       cloudController.close()
+    })
+  })
+
+  describe("WS-0: Shared session-start cache, sniff dedupe & wizard tail delivery", () => {
+    const countSessionStart = (arr) =>
+      (arr || []).map((s) => (typeof s === "string" ? s : s?.text || "")).join("\n").split("[memoreal-session-start]").length - 1
+
+    test("V2 context hook and V1 transform share one cache and deliver exactly one session-start block per system array", async () => {
+      process.env.MEMOREAL_API_KEY = "mem_dev_valid123"
+      process.env.MEMOREAL_API_URL = "http://127.0.0.1:9"
+      const client = {
+        session: { get: async ({ sessionID }) => ({ id: sessionID, parentID: null, agent: "default" }) },
+      }
+      const plugin = await MemorealHooksPlugin({ directory: tempHome, client })
+      const reg = new Map()
+      await setup({
+        location: { directory: tempHome },
+        session: { get: client.session.get, hook: async (name, handler) => reg.set(`session.${name}`, handler) },
+        tool: { hook: async (name, handler) => reg.set(`tool.${name}`, handler) },
+        event: { subscribe: async function* () {} },
+      })
+
+      const arr = []
+      await reg.get("session.context")({ sessionID: "ses_dedupe_v2v1", system: arr })
+      await plugin["experimental.chat.system.transform"]({ sessionID: "ses_dedupe_v2v1" }, { system: arr })
+      assert.equal(countSessionStart(arr), 1, "V1 transform must not duplicate the block already delivered by the V2 context hook")
+
+      const arr2 = []
+      await plugin["experimental.chat.system.transform"]({ sessionID: "ses_dedupe_v1v2" }, { system: arr2 })
+      await reg.get("session.context")({ sessionID: "ses_dedupe_v1v2", system: arr2 })
+      assert.equal(countSessionStart(arr2), 1, "V2 context hook must not duplicate the block already delivered by V1 transform")
+
+      const arr3 = []
+      await plugin["experimental.chat.system.transform"]({ sessionID: "ses_dedupe_fresh" }, { system: arr3 })
+      assert.equal(countSessionStart(arr3), 1, "a fresh array for a new session still receives the block exactly once")
+    })
+
+    test("the onboarding wizard is delivered exactly once via the chat.message tail and never enters the system block", async () => {
+      const client = {
+        session: { get: async ({ sessionID }) => ({ id: sessionID, parentID: null, agent: "default" }) },
+      }
+      const plugin = await MemorealHooksPlugin({ directory: tempHome, client })
+
+      const parts = [{ type: "text", text: "hello" }]
+      await plugin["chat.message"]({ sessionID: "ses_wizard_once" }, { parts })
+      assert.equal(parts.length, 2, "the wizard rides the chat.message tail above the silence gate")
+      assert.match(parts[1].text, /\[memoreal-setup-wizard\]/)
+
+      const parts2 = [{ type: "text", text: "again" }]
+      await plugin["chat.message"]({ sessionID: "ses_wizard_once" }, { parts: parts2 })
+      assert.equal(parts2.length, 1, "the wizard must be delivered exactly once per session")
+
+      const sys = { system: [] }
+      await plugin["experimental.chat.system.transform"]({ sessionID: "ses_wizard_once" }, sys)
+      assert.equal(sys.system.length, 0, "the consumed wizard must never enter the system block")
     })
   })
 })
