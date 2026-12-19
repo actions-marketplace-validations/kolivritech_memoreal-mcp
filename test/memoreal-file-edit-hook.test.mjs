@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url"
 
 import { spawnFileSyncForHook } from "../bin/memoreal-hook.mjs"
 import { isValidHookPayload } from "../bin/memoreal-sync-contract.mjs"
-import { MemorealHooksPlugin, spawnFileSyncAfterEdit } from "../opencode/memoreal-hooks.js"
+import { MemorealHooksPlugin, spawnFileSyncAfterEdit, spawnFullSyncIfNoMarker } from "../opencode/memoreal-hooks.js"
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const HOOK_SCRIPT = path.join(repoRoot, "bin", "memoreal-hook.mjs")
@@ -246,6 +246,70 @@ describe("opencode memoreal-hooks.js spawnFileSyncAfterEdit", () => {
     })
     assert.doesNotThrow(() => spawnFileSyncAfterEdit("edit", { path: "/repo/x.ts" }, "/repo", fakeSpawn))
     assert.equal(spawnFileSyncAfterEdit("edit", { path: "/repo/x.ts" }, "/repo", fakeSpawn), false)
+  })
+})
+
+describe("opencode memoreal-hooks.js spawnFullSyncIfNoMarker", () => {
+  const expectedHome = () => process.env.MEMOREAL_HOME || process.env.HOME || process.env.USERPROFILE || os.homedir()
+  const expectedSyncScript = () => path.join(expectedHome(), ".memoreal", "bin", "memoreal-sync.mjs")
+
+  test("spawns memoreal-sync.mjs code --path with the argv credentials when the marker is absent", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "memoreal-fullsync-"))
+    const { fakeSpawn, calls } = makeFakeSpawn()
+    const existsFn = (p) => p.endsWith("memoreal-sync.mjs")
+    const cfg = { apiKey: "k", localOnly: false, apiUrl: "https://example.test" }
+    assert.equal(spawnFullSyncIfNoMarker(dir, cfg, fakeSpawn, existsFn), true)
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].cmd, process.execPath)
+    assert.deepEqual(
+      calls[0].args,
+      [expectedSyncScript(), "code", "--path", dir, "--api-url", "https://example.test", "--api-key", "k"],
+      "the sync code path authenticates only from argv, so --api-url/--api-key must ride the spawn"
+    )
+    assert.deepEqual(calls[0].opts, { detached: true, stdio: "ignore" })
+  })
+
+  test("does not spawn when the sync-state marker already exists", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "memoreal-fullsync-"))
+    const { fakeSpawn, calls } = makeFakeSpawn()
+    const existsFn = (p) => (p.endsWith("sync-state.json") ? true : p.endsWith("memoreal-sync.mjs"))
+    const cfg = { apiKey: "k", localOnly: false, apiUrl: "https://example.test" }
+    assert.equal(spawnFullSyncIfNoMarker(dir, cfg, fakeSpawn, existsFn), false)
+    assert.equal(calls.length, 0)
+  })
+
+  test("does not spawn without credentials unless local-only", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "memoreal-fullsync-"))
+    const { fakeSpawn, calls } = makeFakeSpawn()
+    const existsFn = (p) => p.endsWith("memoreal-sync.mjs")
+    assert.equal(spawnFullSyncIfNoMarker(dir, { apiKey: "", localOnly: false }, fakeSpawn, existsFn), false)
+    assert.equal(calls.length, 0)
+
+    const localDir = fs.mkdtempSync(path.join(os.tmpdir(), "memoreal-fullsync-"))
+    assert.equal(spawnFullSyncIfNoMarker(localDir, { apiKey: "", localOnly: true }, fakeSpawn, existsFn), true)
+    assert.equal(calls.length, 1)
+  })
+
+  test("fires at most once per directory and a failed spawn does not poison the guard", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "memoreal-fullsync-"))
+    const { fakeSpawn, calls } = makeFakeSpawn()
+    const existsFn = (p) => p.endsWith("memoreal-sync.mjs")
+    const cfg = { apiKey: "k", localOnly: false, apiUrl: "https://example.test" }
+    assert.equal(spawnFullSyncIfNoMarker(dir, cfg, fakeSpawn, existsFn), true)
+    assert.equal(spawnFullSyncIfNoMarker(dir, cfg, fakeSpawn, existsFn), false)
+    assert.equal(calls.length, 1)
+
+    const flakyDir = fs.mkdtempSync(path.join(os.tmpdir(), "memoreal-fullsync-"))
+    let firstAttempt = true
+    const flakySpawn = () => {
+      if (firstAttempt) {
+        firstAttempt = false
+        throw new Error("spawn boom")
+      }
+      return { on: () => {}, unref: () => {} }
+    }
+    assert.equal(spawnFullSyncIfNoMarker(flakyDir, cfg, flakySpawn, existsFn), false)
+    assert.equal(spawnFullSyncIfNoMarker(flakyDir, cfg, flakySpawn, existsFn), true)
   })
 })
 

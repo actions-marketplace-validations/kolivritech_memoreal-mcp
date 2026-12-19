@@ -62,6 +62,24 @@ export function spawnFileSyncForHook(toolName, filePath, baseDir, spawnFn = cp.s
   }
 }
 
+export function spawnFullSyncForSessionStart(baseDir, cfg, spawnFn = cp.spawn, existsFn = fs.existsSync) {
+  if (!baseDir || !cfg) return false
+  const syncScript = path.join(cfg.baseHome, ".memoreal", "bin", "memoreal-sync.mjs")
+  if (existsFn(path.join(baseDir, ".memoreal", "sync-state.json"))) return false
+  if (!existsFn(syncScript)) return false
+  try {
+    const child = spawnFn(process.execPath, [syncScript, "code", "--path", baseDir, "--api-url", cfg.apiUrl, "--api-key", cfg.apiKey], {
+      detached: true,
+      stdio: "ignore",
+    })
+    child.on?.("error", () => {})
+    child.unref?.()
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function resolveCloudConfig(customHome) {
   const isExplicitHome = Boolean(customHome)
   const baseHome = customHome || resolveHomeDir()
@@ -254,6 +272,7 @@ async function runHook() {
   const isCodeProject = nsInfo.isCodeProject
 
   if (eventName === "SessionStart") {
+    spawnFullSyncForSessionStart(process.cwd(), { apiUrl, apiKey, baseHome })
     let query = "previous tasks, plans, pending work, key decisions, progress, corrections, lessons learned"
     const gitCtx = getGitContext(process.cwd())
     if (gitCtx) {

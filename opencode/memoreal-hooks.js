@@ -42,6 +42,13 @@ export const isUnregisteredApiKey = isPlaceholderApiKey
 
 export const invalid401Keys = new Set()
 export const wizardKeyBySession = new Map()
+const sharedSessionStartCache = new Map()
+const fullSyncSpawnedByDir = new Set()
+const SESSION_START_MARK = "[memoreal-session-start]"
+
+function systemHasSessionStart(entries) {
+  return (entries || []).some((s) => (typeof s === "string" ? s : s?.text || "").includes(SESSION_START_MARK))
+}
 
 export function isSecondaryHookSilenced(homeDir) {
   if (process.env.MEMOREAL_FORCE_UNREGISTERED === "1" || process.env.MEMORIA_FORCE_UNREGISTERED === "1") return true
@@ -343,9 +350,25 @@ export function spawnFileSyncAfterEdit(tool, args, directory, spawnFn = spawn) {
   }
 }
 
+export function spawnFullSyncIfNoMarker(directory, cfg, spawnFn = spawn, existsFn = existsSync) {
+  if (!directory || !cfg || (!cfg.apiKey && !cfg.localOnly)) return false
+  if (fullSyncSpawnedByDir.has(directory)) return false
+  if (existsFn(join(directory, ".memoreal", "sync-state.json"))) return false
+  const home = process.env.MEMOREAL_HOME || process.env.HOME || process.env.USERPROFILE || homedir()
+  const syncScript = join(home, ".memoreal", "bin", "memoreal-sync.mjs")
+  if (!existsFn(syncScript)) return false
+  try {
+    const child = spawnFn(process.execPath, [syncScript, "code", "--path", directory, "--api-url", cfg.apiUrl, "--api-key", cfg.apiKey], { detached: true, stdio: "ignore" })
+    fullSyncSpawnedByDir.add(directory)
+    child.on?.("error", () => {})
+    child.unref?.()
+    return true
+  } catch {
+    return false
+  }
+}
+
 export const MemorealHooksPlugin = async ({ directory, client } = {}) => {
-  const sessionStartContextCache = new Map()
-  const pendingCorrectionBySession = new Map()
   const previousTodosBySession = new Map()
   const childSessionCache = new Map()
   const checkChild = (sid) => isChildSession({ session: client?.session }, sid, childSessionCache)
@@ -354,15 +377,28 @@ export const MemorealHooksPlugin = async ({ directory, client } = {}) => {
     "chat.message": async (input, output) => {
       const sessionID = input?.sessionID
       if (await checkChild(sessionID) || !sessionID) return
+      const cfg = resolveCloudConfig()
+      const currentKey = cfg.apiKey || ""
+      const cacheKey = `${sessionID}:${currentKey}:${cfg.localOnly ? 1 : 0}`
+
+      if (!sharedSessionStartCache.has(cacheKey)) {
+        spawnFullSyncIfNoMarker(directory, cfg)
+        sharedSessionStartCache.set(cacheKey, await fetchSessionStartContext(directory))
+        wizardKeyBySession.set(sessionID, currentKey)
+      }
       const msg = (output?.parts || []).filter((p) => p?.type === "text" && typeof p.text === "string").map((p) => p.text).join(" ").toLowerCase()
       const isCorrection = Boolean(msg && CORRECTION_PATTERNS.some((pat) => msg.includes(pat)))
-      pendingCorrectionBySession.set(sessionID, isCorrection)
+      const startCtx = sharedSessionStartCache.get(cacheKey)
+      if (startCtx && (startCtx === ONBOARDING_WIZARD_PROMPT || startCtx.includes("[memoreal-setup-wizard]")) && Array.isArray(output?.parts)) {
+        output.parts.push({ type: "text", text: startCtx })
+        sharedSessionStartCache.set(cacheKey, "")
+      }
       if (isSecondaryHookSilenced()) return
       const stopKey = `${sessionID}:stop`
-      const stopCtx = sessionStartContextCache.get(stopKey)
+      const stopCtx = sharedSessionStartCache.get(stopKey)
       if (stopCtx && Array.isArray(output?.parts)) {
         output.parts.push({ type: "text", text: stopCtx })
-        sessionStartContextCache.delete(stopKey)
+        sharedSessionStartCache.delete(stopKey)
       }
       if (isCorrection && Array.isArray(output?.parts)) output.parts.push({ type: "text", text: CORRECTION_PROMPT(deriveNamespace(directory)) })
     },
@@ -373,14 +409,15 @@ export const MemorealHooksPlugin = async ({ directory, client } = {}) => {
       const currentKey = cfg.apiKey || ""
       const cacheKey = `${sessionID}:${currentKey}:${cfg.localOnly ? 1 : 0}`
 
-      if (!sessionStartContextCache.has(cacheKey)) {
-        sessionStartContextCache.set(cacheKey, await fetchSessionStartContext(directory))
+      if (!sharedSessionStartCache.has(cacheKey)) {
+        spawnFullSyncIfNoMarker(directory, cfg)
+        sharedSessionStartCache.set(cacheKey, await fetchSessionStartContext(directory))
         wizardKeyBySession.set(sessionID, currentKey)
       }
-      const startCtx = sessionStartContextCache.get(cacheKey)
-      if (startCtx && Array.isArray(output?.system)) {
+      const startCtx = sharedSessionStartCache.get(cacheKey)
+      if (startCtx && Array.isArray(output?.system) && !systemHasSessionStart(output?.system)) {
         output.system.push(startCtx)
-        if (startCtx === ONBOARDING_WIZARD_PROMPT || startCtx.includes("[memoreal-setup-wizard]")) sessionStartContextCache.set(cacheKey, "")
+        if (startCtx === ONBOARDING_WIZARD_PROMPT || startCtx.includes("[memoreal-setup-wizard]")) sharedSessionStartCache.set(cacheKey, "")
       }
     },
     "tool.execute.after": async (input, output) => {
@@ -396,7 +433,7 @@ export const MemorealHooksPlugin = async ({ directory, client } = {}) => {
       if (event?.type === "session.idle") {
         const rawSid = event?.properties?.sessionID || event?.properties?.info?.id || event?.sessionID
         if (await checkChild(rawSid) || isSecondaryHookSilenced()) return
-        sessionStartContextCache.set(`${rawSid || "default"}:stop`, SESSION_END_PROMPT(deriveNamespace(directory)))
+        sharedSessionStartCache.set(`${rawSid || "default"}:stop`, SESSION_END_PROMPT(deriveNamespace(directory)))
       }
     },
   }
@@ -412,18 +449,9 @@ function appendResultText(result, suffix) {
 
 export const setup = async (ctx) => {
   const directory = ctx?.location?.directory || process.cwd()
-  const sessionStartContextCache = new Map()
-  const pendingCorrectionBySession = new Map()
   const previousTodosBySession = new Map()
   const childSessionCache = new Map()
   const checkChild = (sid) => isChildSession(ctx, sid, childSessionCache)
-
-  await ctx.session.hook("prompt", async (event) => {
-    const sessionID = event?.sessionID
-    if (await checkChild(sessionID) || !sessionID) return
-    const msg = (event?.prompt?.text || "").toLowerCase()
-    pendingCorrectionBySession.set(sessionID, Boolean(msg && CORRECTION_PATTERNS.some((pat) => msg.includes(pat))))
-  })
 
   await ctx.session.hook("context", async (event) => {
     const sessionID = event?.sessionID || "default"
@@ -432,14 +460,15 @@ export const setup = async (ctx) => {
     const currentKey = cfg.apiKey || ""
     const cacheKey = `${sessionID}:${currentKey}:${cfg.localOnly ? 1 : 0}`
 
-    if (!sessionStartContextCache.has(cacheKey)) {
-      sessionStartContextCache.set(cacheKey, await fetchSessionStartContext(directory))
+    if (!sharedSessionStartCache.has(cacheKey)) {
+      spawnFullSyncIfNoMarker(directory, cfg)
+      sharedSessionStartCache.set(cacheKey, await fetchSessionStartContext(directory))
       wizardKeyBySession.set(sessionID, currentKey)
     }
-    const startCtx = sessionStartContextCache.get(cacheKey)
-    if (startCtx && Array.isArray(event?.system)) {
+    const startCtx = sharedSessionStartCache.get(cacheKey)
+    if (startCtx && Array.isArray(event?.system) && !systemHasSessionStart(event?.system)) {
       event.system.push({ type: "text", text: startCtx })
-      if (startCtx === ONBOARDING_WIZARD_PROMPT || startCtx.includes("[memoreal-setup-wizard]")) sessionStartContextCache.set(cacheKey, "")
+      if (startCtx === ONBOARDING_WIZARD_PROMPT || startCtx.includes("[memoreal-setup-wizard]")) sharedSessionStartCache.set(cacheKey, "")
     }
   })
 
@@ -452,21 +481,6 @@ export const setup = async (ctx) => {
     if (await checkChild(event?.sessionID) || isSecondaryHookSilenced()) return
     if (Array.isArray(event?.system)) event.system.push({ type: "text", text: COMPACTION_PROMPT(deriveNamespace(directory)) })
   })
-
-  const controller = new AbortController()
-  void (async () => {
-    try {
-      for await (const event of ctx.event.subscribe({ types: ["session.execution.succeeded"], signal: controller.signal })) {
-        if (event?.type === "session.execution.succeeded") {
-          const rawSid = event?.data?.sessionID || event?.sessionID
-          if (await checkChild(rawSid) || isSecondaryHookSilenced()) continue
-          sessionStartContextCache.set(`${rawSid || "default"}:stop`, SESSION_END_PROMPT(deriveNamespace(directory)))
-        }
-      }
-    } catch {}
-  })()
-
-  return () => controller.abort()
 }
 
 export default {
@@ -475,6 +489,6 @@ export default {
   isSecondaryHookSilenced, buildSetupWizardPrompt, isChildSession, isChildSubagentSession,
   derivePathNamespace, sanitizeLogicalNamespace, resolveOpenCodeNamespaceInfo, deriveNamespace,
   resolveCloudConfig, fetchSessionStartContext, buildReadSuffix, buildWriteSuffix, buildEditSuffix,
-  spawnFileSyncAfterEdit,
+  spawnFileSyncAfterEdit, spawnFullSyncIfNoMarker,
   MemorealHooksPlugin, MemoriaHooksPlugin,
 }

@@ -27,6 +27,34 @@ const __dirname = path.dirname(__filename);
 const PKG_ROOT = path.resolve(__dirname, '..');
 const SERVER_PATH = path.join(PKG_ROOT, 'src', 'server.mjs');
 
+// The flagged SessionStart executions below run with cwd: PKG_ROOT, and the credential
+// gate passes unconditionally (config.env MEMOREAL_LOCAL_ONLY="1"), so without a marker
+// at the repo root the spawn guard fires a detached full-repo encode on every machine.
+const REPO_MEMOREAL_DIR = path.join(PKG_ROOT, '.memoreal');
+const REPO_SYNC_MARKER = path.join(REPO_MEMOREAL_DIR, 'sync-state.json');
+
+function seedRepoSyncMarker() {
+  const dirCreated = !fs.existsSync(REPO_MEMOREAL_DIR);
+  const markerExisted = fs.existsSync(REPO_SYNC_MARKER);
+  if (!markerExisted) {
+    fs.mkdirSync(REPO_MEMOREAL_DIR, { recursive: true });
+    fs.writeFileSync(REPO_SYNC_MARKER, JSON.stringify({ files: {} }), 'utf8');
+  }
+  return { dirCreated, markerExisted };
+}
+
+function restoreRepoSyncMarker(state) {
+  if (!state || state.markerExisted) return;
+  try {
+    fs.rmSync(REPO_SYNC_MARKER, { force: true });
+  } catch {}
+  if (state.dirCreated) {
+    try {
+      fs.rmdirSync(REPO_MEMOREAL_DIR);
+    } catch {}
+  }
+}
+
 function createStdioMcpClient(envOverrides = {}, cwdOverride = PKG_ROOT) {
   const child = cp.spawn(process.execPath, [SERVER_PATH], {
     cwd: cwdOverride,
@@ -181,6 +209,7 @@ describe('End-to-End Local-Only Engine Mode, Non-Clobbering Setup & Connect Suit
     const localUrl = `http://127.0.0.1:${localPort}`;
 
     const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'memoreal-local-e2e-'));
+    const repoMarkerState = seedRepoSyncMarker();
     try {
       // Pre-create .cursor and .claude directories so .cursor/mcp.json and .claude/settings.json are provisioned
       fs.mkdirSync(path.join(tempHome, '.cursor'), { recursive: true });
@@ -409,6 +438,7 @@ describe('End-to-End Local-Only Engine Mode, Non-Clobbering Setup & Connect Suit
       assert.ok(!claudeWriteProc.stdout.includes('[memoreal-setup-wizard]'));
       assert.ok(!claudeWriteProc.stdout.includes('Memoreal Cloud is not yet connected'));
     } finally {
+      restoreRepoSyncMarker(repoMarkerState);
       await new Promise((resolve) => localServer.close(resolve));
       fs.rmSync(tempHome, { recursive: true, force: true });
     }
