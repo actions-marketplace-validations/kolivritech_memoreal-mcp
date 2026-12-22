@@ -1,7 +1,7 @@
 # PRD 021 — Append-only session-end injection (message-0 byte-freeze)
 
 Today: 2026-12-18
-Status: **REPORT / REQUEST** — drafted per user decision 2026-12-18 ("Both": local stopgap + upstream report). This document is the request that the fix lands in the next `@kolivri/memoreal-mcp` release. The local stopgap is executed separately via PRD 022 + flash-worker (see "Stopgap").
+Status: **LANDED** (2026-12-22) — the requested fix shipped as `@kolivri/memoreal-mcp@1.1.3` (npm publish 2026-12-22T13:47:41Z; tarball shasum-identical to clean main @ `8406974`; tag `v1.1.3` pushed). Trail: stopgap via PRD 022 (`b728a63`) → merge `3cebf20` → version sync PRD 023 (`34bbf8d`, `645cc29`) → release hardening PRD 024 (`722fdfd`..`8406974`) implementing this document's Design step 4 + Adjacent findings #1/#2 (#3 verified no-code-change). Original request text preserved below.
 Component: `opencode/memoreal-hooks.js` v1.1.2 — the installed copy at `~/.config/opencode/plugins/memoreal-hooks.js` is byte-identical to this repo's source (verified via `diff -q`, 2026-12-18).
 
 ## Background
