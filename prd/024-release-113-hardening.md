@@ -196,4 +196,13 @@ Turnkey instructions for every workstream live in `prd/024-release-113-hardening
 - Replacing the bash changes the default-URL fallback for unconfigured legacy installs from memoria.kolivri.com to memoreal.kolivri.com — the current cloud; deliberate.
 - Existing installs upgrade automatically on next `./install.sh` run for the SessionStart entry: the marker-token argv restores merge-filter recognition, so re-installs replace the old bash entry instead of accumulating duplicates, and config-store upgrades dedupe the old marker-form hook. The PostToolUse node entry (PRD 020) still accumulates on re-install — same fix pattern, recorded as a follow-up. No manual settings.json surgery for this release's change.
 - Wizard tail delivery changes the unregistered-session contract (Scenario C): the wizard now rides the first user message instead of message 0. Model-facing framing shifts from system text to user-message tail — the same trade-off accepted for session-end/correction in the append-only fix. The one-time turn-1→2 message-0 mutation for unconnected sessions is eliminated.
+
+## Implementation Results (appended 2026-12-22 — release closeout)
+
+- Release gate: full `npm test` on main @ `8406974` — **556/556 passing, 0 failures** (2026-12-22 pre-publish verification run, exit 0).
+- Published: **@kolivri/memoreal-mcp@1.1.3** to registry.npmjs.org at **2026-12-22T13:47:41Z** (publisher: stuk88, user terminal). `npm view` confirms version 1.1.3 and dist-tags.latest 1.1.3.
+- Artifact integrity: published tarball shasum `5b68ac283a2e4f7a8478bfb1e3844de10a0f8a82` — byte-identical to the orchestrator's `npm pack --dry-run` (50 files, 163.1 kB) built from clean main @ `8406974`; pre-publish secret scan clean (zero `mem_ent_`/credential/`.env` hits across the file list and manifest).
+- Tag: **v1.1.3** → `8406974`, pushed to origin. (v1.1.2 was never tagged; backfill deliberately skipped.)
+- PRD 021 closure: Design step 4 (dead-state removal) + Adjacent findings #1/#2 implemented by WS-0; finding #3 recorded as verified/no-code-change; the release target "publish `@kolivri/memoreal-mcp@1.1.3` from main" is satisfied — `prd/021` status flipped to LANDED in the same commit.
+- Benign-collision note: an orchestrator `npm publish` attempt at 13:50:32Z (after the user's 13:47:41Z publish) was rejected E403 "You cannot publish over the previously published versions: 1.1.3" — npm's immutability guard behaved correctly; nothing overwritten.
 - `chat.message` now awaits the session-start fetch on the first message of a session (previously awaited during first system assembly) — net latency unchanged for turn 1, and the duplicate V2 fetch is removed.
