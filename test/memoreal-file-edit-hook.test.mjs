@@ -460,5 +460,7 @@ describe("hooks/hooks.json PostToolUse wiring", () => {
     assert.ok(command.includes("memoreal-hook.mjs"), `command should invoke memoreal-hook.mjs: ${command}`)
     assert.ok(command.includes("post-tool-use"), `command should pass post-tool-use: ${command}`)
     assert.ok(command.includes("$HOME"), `command should reference $HOME: ${command}`)
+    assert.ok(command.includes("[memoreal-file-sync]"), "PostToolUse file-sync entry must carry the self-replacement marker")
+    assert.ok(/\[(memoreal|memoria)-[^\]]+\]/.test(command), "marker must match the config-store recognition regex")
   })
 })

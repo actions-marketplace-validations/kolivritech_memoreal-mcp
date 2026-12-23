@@ -514,7 +514,7 @@ if [ -f "$HOOKS_JSON" ]; then
           .;
           .hooks[$entry.key] = (
             [(.hooks[$entry.key] // [])[] | select(
-              (.hooks | tostring | test("\\[(memoreal|memoria)[\\]-]")) | not
+              (.hooks | tostring | test("\\[(memoreal|memoria)[\\]-]|post-tool-use")) | not
             )] + $entry.value
           )
         )
@@ -540,7 +540,7 @@ if [ -f "$HOOKS_JSON" ]; then
       settings.hooks = settings.hooks || {};
       const pluginHooks = JSON.parse(fs.readFileSync(hooksFile, "utf8")).hooks || {};
       for (const [key, val] of Object.entries(pluginHooks)) {
-        const existing = (settings.hooks[key] || []).filter(h => !/\[(memoreal|memoria)[\-]/.test(JSON.stringify(h)));
+        const existing = (settings.hooks[key] || []).filter(h => !/\[(memoreal|memoria)[\-]|post-tool-use/.test(JSON.stringify(h)));
         settings.hooks[key] = existing.concat(val);
       }
       fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + "\n");
