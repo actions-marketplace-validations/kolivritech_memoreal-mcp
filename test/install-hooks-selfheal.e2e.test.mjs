@@ -10,6 +10,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const INSTALL_SH = path.join(REPO_ROOT, 'install.sh');
 
+// Without this probe, the jq-path claim is silently unverifiable on jq-less machines
+// (install.sh degrades to the node fallback, so run #1 would exercise the fallback twice).
+const jqProbe = spawnSync('jq', ['--version'], { encoding: 'utf-8' });
+const hasJq = !jqProbe.error && jqProbe.status === 0;
+
 const LEGACY_POST_TOOL_USE_COMMAND =
   'node "${MEMOREAL_HOME:-$HOME}/.memoreal/bin/memoreal-hook.mjs" post-tool-use';
 
@@ -132,9 +137,13 @@ describe('install.sh PostToolUse marker self-heal (end-to-end)', () => {
     fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
     fs.writeFileSync(settingsPath, JSON.stringify(makeSeedSettings(), null, 2) + '\n');
 
-    const run1 = runInstall(tmpHome, {});
-    assert.equal(run1.status, 0, `install.sh run #1 (jq path) failed:\n${run1.stderr}`);
-    assertSelfHealed(JSON.parse(fs.readFileSync(settingsPath, 'utf-8')), 'run #1 (jq)');
+    const run1Label = hasJq ? 'run #1 (jq)' : 'run #1 (node fallback — jq absent)';
+    if (!hasJq) {
+      console.log('note: jq not found; run #1 exercises the node fallback with an explicit MEMOREAL_NO_JQ=1');
+    }
+    const run1 = hasJq ? runInstall(tmpHome, {}) : runInstall(tmpHome, { MEMOREAL_NO_JQ: '1' });
+    assert.equal(run1.status, 0, `install.sh ${run1Label} failed:\n${run1.stderr}`);
+    assertSelfHealed(JSON.parse(fs.readFileSync(settingsPath, 'utf-8')), run1Label);
 
     const run2 = runInstall(tmpHome, { MEMOREAL_NO_JQ: '1' });
     assert.equal(run2.status, 0, `install.sh run #2 (node fallback) failed:\n${run2.stderr}`);
