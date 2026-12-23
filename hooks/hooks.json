@@ -95,7 +95,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${MEMOREAL_HOME:-$HOME}/.memoreal/bin/memoreal-hook.mjs\" post-tool-use",
+            "command": "node \"${MEMOREAL_HOME:-$HOME}/.memoreal/bin/memoreal-hook.mjs\" post-tool-use \"[memoreal-file-sync]\"",
             "timeout": 3
           }
         ]
