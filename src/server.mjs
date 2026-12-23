@@ -43,7 +43,7 @@ const PACKAGE_VERSION = (() => {
   } catch {
     // Fallback below if package.json cannot be read
   }
-  return '1.1.3';
+  return '1.1.4';
 })();
 
 export const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);

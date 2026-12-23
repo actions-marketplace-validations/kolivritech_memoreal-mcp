@@ -3,7 +3,7 @@
   "name": "io.github.kolivritech/memoreal-mcp",
   "title": "Memoreal — Deterministic AI Memory & Code Intelligence MCP",
   "description": "Official Node.js MCP connector for Memoreal Cloud (https://memoreal.kolivri.com).",
-  "version": "1.1.3",
+  "version": "1.1.4",
   "websiteUrl": "https://memoreal.kolivri.com",
   "repository": {
     "url": "https://github.com/kolivritech/memoreal-mcp",
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@kolivri/memoreal-mcp",
-      "version": "1.1.3",
+      "version": "1.1.4",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
